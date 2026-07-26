@@ -1,6 +1,7 @@
 import St from 'gi://St';
 
 import {createQsNav} from './nav.js';
+import {buildPrivacySection} from './privacy.js';
 import {createSection} from './widgets.js';
 import {buildSlidersSection} from './sliders.js';
 import {buildTogglesSection} from './toggles.js';
@@ -9,7 +10,7 @@ import {buildTogglesSection} from './toggles.js';
  * Scrollable QS column in GNOME order:
  * privacy → sliders → pill grid → background apps → media → system footer.
  *
- * Phase 0–5: sliders + simple toggles + power / Wi‑Fi / Bluetooth.
+ * Phase 0–6 + 8: sliders, toggles, Wi-Fi/BT, contextual net, privacy.
  *
  * @returns {{ actor: St.Widget, refresh: Function, destroy: Function }}
  */
@@ -41,10 +42,12 @@ export function buildQsLayout() {
     }));
     column.add_child(head);
 
-    // Section hosts (GNOME order). Later phases fill these in.
+    // Privacy indicators sit at the top; hidden when all services idle.
     const privacy = createSection('dynamic-bar-qs-section dynamic-bar-qs-privacy');
     privacy.setVisible(false);
     column.add_child(privacy.actor);
+    const privacyCtl = buildPrivacySection(privacy.body);
+    privacyCtl.setSectionVisible(visible => privacy.setVisible(visible));
 
     const slidersSection = createSection('dynamic-bar-qs-section dynamic-bar-qs-sliders');
     column.add_child(slidersSection.actor);
@@ -67,6 +70,7 @@ export function buildQsLayout() {
     column.add_child(system.actor);
 
     const refresh = () => {
+        privacyCtl.refresh?.();
         sliders.refresh?.();
         toggles.refresh?.();
         try {
@@ -75,6 +79,7 @@ export function buildQsLayout() {
     };
 
     const destroy = () => {
+        privacyCtl.destroy?.();
         toggles.destroy?.();
         sliders.destroy?.();
         nav.destroy?.();

@@ -6,6 +6,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {buildBluetoothControl} from './bluetooth.js';
+import {buildContextualNetwork} from './network.js';
 import {createPillToggle, createSimpleToggle, setVisible} from './widgets.js';
 import {buildWifiControl} from './wifi.js';
 
@@ -302,6 +303,15 @@ export function buildTogglesSection(parent, nav) {
         cleanups.push(() => btControl.destroy());
     }
 
+    // ── Contextual network (Ethernet / VPN / WWAN) ────────────────────
+    const netControl = buildContextualNetwork({
+        signals,
+        onVisibilityChanged: () => reflowGrid(),
+    });
+    for (const actor of netControl.actors)
+        tiles.push(actor);
+    cleanups.push(() => netControl.destroy());
+
     // ── Power Profiles (PillToggle + subpage) ─────────────────────────
     let powerProxy = null;
     let profileIds = [];
@@ -491,6 +501,7 @@ export function buildTogglesSection(parent, nav) {
             syncAirplane();
             wifiControl.refresh?.();
             btControl?.refresh?.();
+            netControl.refresh?.();
             syncPower();
             reflowGrid();
         },

@@ -619,6 +619,45 @@
     spacing: 8px;
 }
 
+.dynamic-bar-qs-privacy {
+    spacing: 6px;
+}
+
+.dynamic-bar-qs-privacy-row {
+    spacing: 10px;
+    padding: 6px 8px;
+    border-radius: 12px;
+    background-color: rgba(255, 120, 120, 0.12);
+}
+
+.dynamic-bar-qs-privacy-icon {
+    color: rgba(255, 180, 180, 0.95);
+}
+
+.dynamic-bar-qs-privacy-title {
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.dynamic-bar-qs-privacy-state {
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 11px;
+}
+
+.dynamic-bar-qs-privacy-stop {
+    padding: 4px 10px;
+    border-radius: 99px;
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.dynamic-bar-qs-privacy-stop:hover {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
 .dynamic-bar-qs-section-title {
     color: rgba(255, 255, 255, 0.55);
     font-size: 11px;
@@ -806,19 +845,6 @@
 
 .dynamic-bar-qs-profile-row-inner {
     spacing: 12px;
-}
-
-.dynamic-bar-qs-wifi-row .dynamic-bar-qs-toggle-state,
-.dynamic-bar-qs-bt-row .dynamic-bar-qs-toggle-state {
-    font-size: 11px;
-}
-
-.dynamic-bar-qs-portal-row {
-    background-color: rgba(255, 196, 80, 0.14);
-}
-
-.dynamic-bar-qs-portal-row:hover {
-    background-color: rgba(255, 196, 80, 0.22);
 }
 
 .dynamic-bar-qs-wifi-row .dynamic-bar-qs-toggle-state,
