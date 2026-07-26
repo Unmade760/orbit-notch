@@ -808,6 +808,32 @@
     spacing: 12px;
 }
 
+.dynamic-bar-qs-wifi-row .dynamic-bar-qs-toggle-state,
+.dynamic-bar-qs-bt-row .dynamic-bar-qs-toggle-state {
+    font-size: 11px;
+}
+
+.dynamic-bar-qs-portal-row {
+    background-color: rgba(255, 196, 80, 0.14);
+}
+
+.dynamic-bar-qs-portal-row:hover {
+    background-color: rgba(255, 196, 80, 0.22);
+}
+
+.dynamic-bar-qs-wifi-row .dynamic-bar-qs-toggle-state,
+.dynamic-bar-qs-bt-row .dynamic-bar-qs-toggle-state {
+    font-size: 11px;
+}
+
+.dynamic-bar-qs-portal-row {
+    background-color: rgba(255, 200, 80, 0.14);
+}
+
+.dynamic-bar-qs-portal-row:hover {
+    background-color: rgba(255, 200, 80, 0.22);
+}
+
 .dynamic-bar-qs-subpage {
     spacing: 10px;
     padding: 0;

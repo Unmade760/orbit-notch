@@ -155,10 +155,16 @@ class DynamicBarNotch extends St.Widget {
         this._hoverId = this.connect('notify::hover', () => this._onHover());
         this.connect('motion-event', () => {
             this._syncWorkspacesHoverStyle();
-            if (this.hover && !this._open && this._settings.get_boolean('open-on-hover') &&
-                this._hoveringWorkspacesCollapsed()) {
-                this._clearOpenTimer();
-                this._retractHint();
+            // Hover stays true when moving workspace capsule → rest of bar, so
+            // notify::hover never re-fires. Drive open/suppress from motion.
+            if (this.hover && !this._open && this._settings.get_boolean('open-on-hover')) {
+                if (this._hoveringWorkspacesCollapsed()) {
+                    this._clearOpenTimer();
+                    this._retractHint();
+                } else {
+                    this._clearCloseTimer();
+                    this._scheduleOpen();
+                }
             }
             return Clutter.EVENT_PROPAGATE;
         });
@@ -409,8 +415,11 @@ class DynamicBarNotch extends St.Widget {
         this._closedLayer.add_child(this._closedDot);
 
         // Host for Dock workspace pills (visible on the collapsed pill).
+        // Reactive so capsule padding still receives scroll when not over a dot.
         this._closedWsHost = new St.Bin({
             style_class: 'dynamic-bar-ws-host',
+            reactive: true,
+            track_hover: true,
             y_align: Clutter.ActorAlign.CENTER,
             x_expand: false,
         });
@@ -1054,6 +1063,32 @@ class DynamicBarNotch extends St.Widget {
         if (parent)
             parent.remove_child(actor);
         host.set_child(actor);
+        this._ensureWorkspaceScrollRelay();
+    }
+
+    /**
+     * Relay scroll from closed host + island when the pointer is over the
+     * workspace capsule (covers pick misses / parent chrome).
+     */
+    _ensureWorkspaceScrollRelay() {
+        const actor = this._workspacesActor;
+        const onScroll = actor?._dynamicBarOnScroll;
+        if (!onScroll)
+            return;
+
+        if (this._closedWsHost && !this._closedWsScrollId) {
+            this._closedWsScrollId = this._closedWsHost.connect(
+                'scroll-event', onScroll);
+        }
+        if (!this._barWsScrollId) {
+            this._barWsScrollId = this.connect('scroll-event', (_a, event) => {
+                if (this._open)
+                    return Clutter.EVENT_PROPAGATE;
+                if (!this._isPointerOverWorkspaces())
+                    return Clutter.EVENT_PROPAGATE;
+                return onScroll(_a, event);
+            });
+        }
     }
 
     /** Collapsed-state hover over workspace capsule must not expand the island. */
@@ -1108,7 +1143,11 @@ class DynamicBarNotch extends St.Widget {
                 this._syncWorkspacesHoverStyle();
                 return Clutter.EVENT_PROPAGATE;
             }
-            // Defer so child leave→parent leave ordering settles.
+            // Leaving the capsule onto the rest of the bar: schedule open
+            // immediately (hover is already true, so notify::hover won't fire).
+            this._syncWorkspacesHoverStyle();
+            this._onWorkspacesHover();
+            // Also defer once so hit-tests settle if leave fires at the edge.
             GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
                 this._syncWorkspacesHoverStyle();
                 this._onWorkspacesHover();
@@ -1946,6 +1985,14 @@ class DynamicBarNotch extends St.Widget {
                     this[key] = 0;
                 }
             }
+        }
+        if (this._closedWsScrollId && this._closedWsHost) {
+            try { this._closedWsHost.disconnect(this._closedWsScrollId); } catch (e) {}
+            this._closedWsScrollId = 0;
+        }
+        if (this._barWsScrollId) {
+            try { this.disconnect(this._barWsScrollId); } catch (e) {}
+            this._barWsScrollId = 0;
         }
         for (const id of this._transientTimeouts) GLib.Source.remove(id);
         this._transientTimeouts.clear();

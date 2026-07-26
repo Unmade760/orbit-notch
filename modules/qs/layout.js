@@ -9,7 +9,7 @@ import {buildTogglesSection} from './toggles.js';
  * Scrollable QS column in GNOME order:
  * privacy → sliders → pill grid → background apps → media → system footer.
  *
- * Phase 0–3: sliders + simple toggles + power profiles.
+ * Phase 0–5: sliders + simple toggles + power / Wi‑Fi / Bluetooth.
  *
  * @returns {{ actor: St.Widget, refresh: Function, destroy: Function }}
  */

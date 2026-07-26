@@ -36,9 +36,23 @@ export function createQsNav() {
 
     /** @type {Map<string, St.Widget>} */
     const pages = new Map();
+    /** @type {Map<string, Function>} */
+    const leaveHandlers = new Map();
     let current = 'root';
 
+    const _leaveCurrent = () => {
+        if (current === 'root')
+            return;
+        const handler = leaveHandlers.get(current);
+        if (typeof handler === 'function') {
+            try {
+                handler();
+            } catch (e) {}
+        }
+    };
+
     const showRoot = () => {
+        _leaveCurrent();
         for (const [id, page] of pages) {
             page.visible = false;
             void id;
@@ -50,8 +64,9 @@ export function createQsNav() {
     /**
      * @param {string} id
      * @param {St.Widget} pageActor full page (usually includes back header)
+     * @param {Function} [onLeave] called when navigating away from this page
      */
-    const registerPage = (id, pageActor) => {
+    const registerPage = (id, pageActor, onLeave = null) => {
         if (!id || !pageActor)
             return;
         if (pages.has(id)) {
@@ -61,6 +76,10 @@ export function createQsNav() {
         }
         pageActor.visible = false;
         pages.set(id, pageActor);
+        if (typeof onLeave === 'function')
+            leaveHandlers.set(id, onLeave);
+        else
+            leaveHandlers.delete(id);
         actor.add_child(pageActor);
     };
 
@@ -69,6 +88,8 @@ export function createQsNav() {
         const page = pages.get(id);
         if (!page)
             return;
+        if (current !== id)
+            _leaveCurrent();
         rootHost.visible = false;
         for (const [pid, p] of pages)
             p.visible = pid === id;
@@ -135,6 +156,7 @@ export function createQsNav() {
 
     const destroy = () => {
         pages.clear();
+        leaveHandlers.clear();
         current = 'root';
     };
 

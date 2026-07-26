@@ -1,12 +1,13 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import NM from 'gi://NM';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {buildBluetoothControl} from './bluetooth.js';
 import {createPillToggle, createSimpleToggle, setVisible} from './widgets.js';
+import {buildWifiControl} from './wifi.js';
 
 const RFKILL_IFACE = `
 <node>
@@ -281,89 +282,25 @@ export function buildTogglesSection(parent, nav) {
         rfkillProxy = null;
     });
 
-    // ── Wi-Fi placeholder (SimpleToggle until Phase 4) ────────────────
-    const wifi = createSimpleToggle({
-        title: 'Wi-Fi',
-        iconName: 'network-wireless-symbolic',
-        variant: 'tile',
-        onClicked: () => {
-            if (!nmClient || !nmClient.wireless_hardware_enabled)
-                return;
-            try {
-                nmClient.wireless_enabled = !nmClient.wireless_enabled;
-            } catch (e) {}
-        },
+    // ── Wi-Fi (PillToggle + SSID subpage) ─────────────────────────────
+    const wifiControl = buildWifiControl({
+        nav,
+        signals,
+        onVisibilityChanged: () => reflowGrid(),
     });
-    wifi.actor.add_style_class_name('dynamic-bar-qs-grid-tile');
-    tiles.push(wifi.actor);
+    tiles.push(wifiControl.actor);
+    cleanups.push(() => wifiControl.destroy());
 
-    let nmClient = null;
-    const activeWifiSsid = () => {
-        if (!nmClient)
-            return null;
-        try {
-            for (const d of nmClient.get_devices() || []) {
-                if (d.get_device_type() !== NM.DeviceType.WIFI)
-                    continue;
-                const ac = d.get_active_access_point?.() ?? null;
-                if (ac) {
-                    const ssid = ac.get_ssid();
-                    if (ssid)
-                        return NM.utils_ssid_to_utf8(ssid.get_data());
-                }
-                const active = d.get_active_connection?.();
-                if (active)
-                    return active.get_id?.() || 'Connected';
-            }
-        } catch (e) {}
-        return null;
-    };
-    const syncWifi = () => {
-        if (!nmClient) {
-            wifi.setActive(false);
-            wifi.setIconName('network-wireless-disabled-symbolic');
-            reflowGrid();
-            return;
-        }
-        const hw = nmClient.wireless_hardware_enabled;
-        const on = hw && nmClient.wireless_enabled;
-        setVisible(wifi.actor, !!hw);
-        if (!hw) {
-            wifi.setActive(false);
-            wifi.setIconName('network-wireless-disabled-symbolic');
-            reflowGrid();
-            return;
-        }
-        wifi.setActive(!!on);
-        if (!on) {
-            wifi.titleLabel.text = 'Wi-Fi';
-            wifi.setIconName('network-wireless-disabled-symbolic');
-            reflowGrid();
-            return;
-        }
-        const ssid = activeWifiSsid();
-        wifi.titleLabel.text = ssid || 'Wi-Fi';
-        wifi.setIconName(ssid
-            ? 'network-wireless-signal-excellent-symbolic'
-            : 'network-wireless-symbolic');
-        reflowGrid();
-    };
-    try {
-        nmClient = NM.Client.new(null);
-        signals.track(nmClient, nmClient.connect('notify::wireless-enabled', () => syncWifi()));
-        signals.track(nmClient, nmClient.connect('notify::wireless-hardware-enabled', () => syncWifi()));
-        signals.track(nmClient, nmClient.connect('device-added', () => syncWifi()));
-        signals.track(nmClient, nmClient.connect('device-removed', () => syncWifi()));
-        signals.track(nmClient, nmClient.connect('active-connection-added', () => syncWifi()));
-        signals.track(nmClient, nmClient.connect('active-connection-removed', () => syncWifi()));
-        syncWifi();
-    } catch (e) {
-        nmClient = null;
-        syncWifi();
-    }
-    cleanups.push(() => {
-        nmClient = null;
+    // ── Bluetooth (PillToggle + devices subpage) ──────────────────────
+    const btControl = buildBluetoothControl({
+        nav,
+        signals,
+        onVisibilityChanged: () => reflowGrid(),
     });
+    if (btControl) {
+        tiles.push(btControl.actor);
+        cleanups.push(() => btControl.destroy());
+    }
 
     // ── Power Profiles (PillToggle + subpage) ─────────────────────────
     let powerProxy = null;
@@ -532,16 +469,34 @@ export function buildTogglesSection(parent, nav) {
     grid = createTwoColumnGrid(tiles);
     parent.add_child(grid.actor);
 
+    // Stop Wi-Fi scanning whenever we leave the wifi subpage.
+    if (nav) {
+        const origShowRoot = nav.showRoot.bind(nav);
+        const origShowPage = nav.showPage.bind(nav);
+        nav.showRoot = () => {
+            wifiControl.onPageHidden?.();
+            origShowRoot();
+        };
+        nav.showPage = id => {
+            if (nav.current === 'wifi' && id !== 'wifi')
+                wifiControl.onPageHidden?.();
+            origShowPage(id);
+        };
+    }
+
     return {
         refresh: () => {
             syncDark();
             syncNight();
             syncAirplane();
-            syncWifi();
+            wifiControl.refresh?.();
+            btControl?.refresh?.();
             syncPower();
             reflowGrid();
         },
         destroy: () => {
+            wifiControl.onPageHidden?.();
+            btControl?.onPageHidden?.();
             signals.disconnectAll();
             for (const fn of cleanups) {
                 try {

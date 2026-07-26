@@ -13,6 +13,8 @@ const PINNED_ICON_MIN = 24;
 const PINNED_BTN_PAD = 16; // horizontal padding on .dynamic-bar-pinned-icon (8+8)
 const PINNED_GAP_MIN = 8;
 const PINNED_SMART_LIMIT = 8;
+/** Dead-time between workspace switches from scroll (touchpads spam SMOOTH events). */
+const WS_SCROLL_DEAD_MS = 250;
 
 /** Resolve pinned/favorite apps from org.gnome.shell favorite-apps. */
 export function getPinnedApps() {
@@ -588,8 +590,13 @@ export class Dock {
         // Scroll must be handled on shell, inner strip, and each dot — Clutter
         // delivers scroll-event to the actor under the pointer (often a pill),
         // so a shell-only handler feels intermittent.
-        this._onWorkspaceScroll = (_actor, event) =>
-            Main.wm.handleWorkspaceScroll(event);
+        //
+        // Do NOT call Main.wm.handleWorkspaceScroll alone: it ignores SMOOTH
+        // scroll (what modern mice/touchpads emit) and returns PROPAGATE.
+        this._wsScrollDeadId = 0;
+        this._onWorkspaceScroll = (_actor, event) => this._handleWorkspaceScroll(event);
+        // Expose for notch hosts / bar fallback when pick misses the capsule.
+        this._workspacesShell._dynamicBarOnScroll = this._onWorkspaceScroll;
         this._scrollId = this._workspacesShell.connect(
             'scroll-event', this._onWorkspaceScroll);
         this._scrollBoxId = this._workspacesBox.connect(
@@ -671,6 +678,104 @@ export class Dock {
             shell.add_style_class_name('hovered');
         else
             shell.remove_style_class_name('hovered');
+    }
+
+    /**
+     * Switch workspace from a scroll event, including SMOOTH deltas.
+     * Mirrors Shell's discrete mapping + dash-to-dock's smooth handling.
+     * @param {Clutter.Event} event
+     * @returns {boolean}
+     */
+    _handleWorkspaceScroll(event) {
+        if (Main.overview?.visible)
+            return Clutter.EVENT_PROPAGATE;
+
+        if (this._wsScrollDeadId)
+            return Clutter.EVENT_STOP;
+
+        if (event.type() !== Clutter.EventType.SCROLL)
+            return Clutter.EVENT_PROPAGATE;
+
+        const workspaceManager = global.workspace_manager;
+        if (!workspaceManager)
+            return Clutter.EVENT_PROPAGATE;
+
+        const vertical = workspaceManager.layout_rows === -1;
+        const rtl = Clutter.get_default_text_direction() === Clutter.TextDirection.RTL;
+        const activeWs = workspaceManager.get_active_workspace();
+        const direction = event.get_scroll_direction();
+
+        let motion = null;
+
+        if (direction === Clutter.ScrollDirection.SMOOTH) {
+            let dx = 0;
+            let dy = 0;
+            try {
+                [dx, dy] = event.get_scroll_delta();
+            } catch (e) {
+                return Clutter.EVENT_PROPAGATE;
+            }
+            try {
+                if (event.get_scroll_flags?.() & Clutter.ScrollFlags.INVERTED) {
+                    dx *= -1;
+                    dy *= -1;
+                }
+            } catch (e) {}
+
+            // End-of-gesture / tiny noise — don't switch, don't eat the event.
+            if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5)
+                return Clutter.EVENT_PROPAGATE;
+
+            if (Math.abs(dy) >= Math.abs(dx)) {
+                if (dy < 0) {
+                    motion = vertical
+                        ? Meta.MotionDirection.UP
+                        : (rtl ? Meta.MotionDirection.RIGHT : Meta.MotionDirection.LEFT);
+                } else {
+                    motion = vertical
+                        ? Meta.MotionDirection.DOWN
+                        : (rtl ? Meta.MotionDirection.LEFT : Meta.MotionDirection.RIGHT);
+                }
+            } else if (dx < 0) {
+                motion = Meta.MotionDirection.LEFT;
+            } else {
+                motion = Meta.MotionDirection.RIGHT;
+            }
+        } else {
+            switch (direction) {
+            case Clutter.ScrollDirection.UP:
+                motion = vertical
+                    ? Meta.MotionDirection.UP
+                    : (rtl ? Meta.MotionDirection.RIGHT : Meta.MotionDirection.LEFT);
+                break;
+            case Clutter.ScrollDirection.DOWN:
+                motion = vertical
+                    ? Meta.MotionDirection.DOWN
+                    : (rtl ? Meta.MotionDirection.LEFT : Meta.MotionDirection.RIGHT);
+                break;
+            case Clutter.ScrollDirection.LEFT:
+                motion = Meta.MotionDirection.LEFT;
+                break;
+            case Clutter.ScrollDirection.RIGHT:
+                motion = Meta.MotionDirection.RIGHT;
+                break;
+            default:
+                return Clutter.EVENT_PROPAGATE;
+            }
+        }
+
+        if (motion == null)
+            return Clutter.EVENT_PROPAGATE;
+
+        const ws = activeWs.get_neighbor(motion);
+        if (ws && ws !== activeWs)
+            Main.wm.actionMoveWorkspace(ws);
+
+        this._wsScrollDeadId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, WS_SCROLL_DEAD_MS, () => {
+            this._wsScrollDeadId = 0;
+            return GLib.SOURCE_REMOVE;
+        });
+        return Clutter.EVENT_STOP;
     }
 
     /** @deprecated use _redisplayApps — kept for any external callers */
@@ -804,6 +909,12 @@ export class Dock {
             this._scrollBoxId = 0;
         }
         this._onWorkspaceScroll = null;
+        if (this._workspacesShell)
+            delete this._workspacesShell._dynamicBarOnScroll;
+        if (this._wsScrollDeadId) {
+            GLib.Source.remove(this._wsScrollDeadId);
+            this._wsScrollDeadId = 0;
+        }
 
         if (this._favChangedId) {
             this._favorites.disconnect(this._favChangedId);
