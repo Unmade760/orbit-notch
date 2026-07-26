@@ -38,12 +38,27 @@ export class TopbarItems {
         this._stolenTrayContainers = new Set();
         this._boxIds = [];
         this._idleSweepId = 0;
+        /** @type {Map<object, number>} PopupMenu → open-state-changed handler id */
+        this._menuIds = new Map();
+        /** @type {Function|null} */
+        this._menuHoldCb = null;
+        this._menuHold = false;
 
         const area = Main.panel.statusArea;
         this._steal(area?.dateMenu);
 
         this._sweepTrayIcons();
         this._watchPanelBoxes();
+    }
+
+    /**
+     * Keep the island open while a stolen clock/tray popup menu is open
+     * (pointer leaves the bar to use the menu otherwise collapses it).
+     * @param {Function|null} cb `(open: boolean) => void`
+     */
+    setMenuHoldCallback(cb) {
+        this._menuHoldCb = typeof cb === 'function' ? cb : null;
+        this._syncMenuHold();
     }
 
     /** Injectible container for the main bar (clock). */
@@ -60,6 +75,45 @@ export class TopbarItems {
         return typeof id === 'string' && id.startsWith(TRAY_ID_PREFIX);
     }
 
+    _watchMenu(menu) {
+        if (!menu || this._menuIds.has(menu))
+            return;
+        try {
+            const id = menu.connect('open-state-changed', () => this._syncMenuHold());
+            this._menuIds.set(menu, id);
+            this._syncMenuHold();
+        } catch (e) {}
+    }
+
+    _unwatchMenus() {
+        for (const [menu, id] of this._menuIds) {
+            try {
+                menu.disconnect(id);
+            } catch (e) {}
+            void menu;
+        }
+        this._menuIds.clear();
+        this._menuHold = false;
+    }
+
+    _syncMenuHold() {
+        let open = false;
+        for (const menu of this._menuIds.keys()) {
+            try {
+                if (menu.isOpen) {
+                    open = true;
+                    break;
+                }
+            } catch (e) {}
+        }
+        if (open === this._menuHold)
+            return;
+        this._menuHold = open;
+        try {
+            this._menuHoldCb?.(open);
+        } catch (e) {}
+    }
+
     _steal(indicator) {
         const container = indicator?.container;
         if (!container)
@@ -73,6 +127,7 @@ export class TopbarItems {
         parent.remove_child(container);
         this._box.add_child(container);
         this._stolen.push({ container, parent, index });
+        this._watchMenu(indicator?.menu);
     }
 
     _stealTray(indicator) {
@@ -93,6 +148,13 @@ export class TopbarItems {
         this._trayBox.add_child(container);
         this._stolenTray.push({ container, parent, index });
         this._stolenTrayContainers.add(container);
+        // AppIndicator / KSNI right-click (and left-click) menus.
+        this._watchMenu(indicator?.menu);
+        // Some builds expose the PopupMenu later — retry next idle.
+        GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._watchMenu(indicator?.menu);
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _sweepTrayIcons() {
@@ -188,6 +250,9 @@ export class TopbarItems {
             } catch (e) {}
         }
         this._boxIds = [];
+
+        this._unwatchMenus();
+        this._menuHoldCb = null;
 
         // Restore tray first (must run before notch destroys the header host).
         this._restoreStolen(this._stolenTray, this._trayBox);

@@ -51,6 +51,11 @@ export class Notifications {
             this._notch.setPanelHeight(panelH);
     }
 
+    /** Forward tray/clock popup hold so the island does not collapse. */
+    setMenuHold(open) {
+        this._notch?.setMenuHold?.(open);
+    }
+
     destroy() {
         if (this._monitorsId) {
             Main.layoutManager.disconnect(this._monitorsId);

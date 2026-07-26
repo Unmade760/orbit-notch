@@ -8,7 +8,8 @@ import {buildQsLayout} from './qs/layout.js';
  * Thin facade over `modules/qs/*`. Targets full GNOME QS parity over time
  * without reparenting `Main.panel.statusArea.quickSettings`.
  *
- * Phase 0–8: sliders, toggles, network, privacy, system footer (see `modules/qs/`).
+ * Phases 0–10: full custom QS (sliders, toggles, network, privacy, bg apps,
+ * media strip, system footer, auto-rotate) — see `modules/qs/`.
  *
  * @returns {{ actor: St.Widget, refresh: Function, destroy: Function }}
  */

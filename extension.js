@@ -23,6 +23,13 @@ export default class DynamicBarExtension extends Extension {
                 : null,
             this._dock.getWorkspacesActor(),
         );
+
+        // Tray / clock PopupMenus open outside the island — pin it open.
+        if (typeof this._topbarItems.setMenuHoldCallback === 'function') {
+            this._topbarItems.setMenuHoldCallback(open => {
+                this._notifications?.setMenuHold?.(open);
+            });
+        }
     }
 
     disable() {

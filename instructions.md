@@ -14,7 +14,7 @@ Refactor this forked dynamic island extension into a complete "Dynamic Bar" that
    - Target parity with GNOME QS (privacy, sliders, pill toggles, contextual network, background apps, media, system footer), built phased.
    - Uses session backends (`Gvc`, `NM`, `Main.brightnessManager`, D-Bus, etc.).
    - Does **not** reparent or embed `Main.panel.statusArea.quickSettings`.
-   - Phases done: sliders; toggles + power; Wi‑Fi/BT; contextual net (`qs/network.js`); privacy (`qs/privacy.js`); system footer (`qs/system.js`).
+   - Phases done: sliders; toggles + power + auto-rotate; Wi‑Fi/BT; contextual net; privacy; background apps; media strip; system footer (`modules/qs/*`).
 
 # Lifecycle
 The main `extension.js` must safely instantiate these modules in `enable()` and destroy them cleanly in `disable()`, while also hiding `Main.panel`.

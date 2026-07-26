@@ -4,6 +4,7 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
 
 import {buildBluetoothControl} from './bluetooth.js';
 import {buildContextualNetwork} from './network.js';
@@ -283,6 +284,57 @@ export function buildTogglesSection(parent, nav) {
         rfkillProxy = null;
     });
 
+    // ── Auto Rotate (SystemActions / accelerometer) ───────────────────
+    const rotate = createSimpleToggle({
+        title: 'Auto Rotate',
+        iconName: 'rotation-allowed-symbolic',
+        variant: 'tile',
+        onClicked: () => {
+            try {
+                sysActions?.activateLockOrientation?.();
+            } catch (e) {}
+        },
+    });
+    rotate.actor.add_style_class_name('dynamic-bar-qs-grid-tile');
+    setVisible(rotate.actor, false);
+    tiles.push(rotate.actor);
+
+    /** @type {ReturnType<typeof SystemActions.getDefault>|null} */
+    let sysActions = null;
+    const syncRotate = () => {
+        if (!sysActions) {
+            setVisible(rotate.actor, false);
+            reflowGrid();
+            return;
+        }
+        const show = !!sysActions.canLockOrientation;
+        setVisible(rotate.actor, show);
+        if (!show) {
+            reflowGrid();
+            return;
+        }
+        const icon = sysActions.orientationLockIcon || 'rotation-allowed-symbolic';
+        rotate.setIconName(icon);
+        // Checked = auto-rotate enabled (orientation NOT locked).
+        const autoOn = icon.includes('allowed');
+        rotate.setActive(autoOn);
+        reflowGrid();
+    };
+    try {
+        sysActions = SystemActions.getDefault();
+        signals.track(sysActions, sysActions.connect(
+            'notify::can-lock-orientation', () => syncRotate()));
+        signals.track(sysActions, sysActions.connect(
+            'notify::orientation-lock-icon', () => syncRotate()));
+        syncRotate();
+    } catch (e) {
+        sysActions = null;
+        setVisible(rotate.actor, false);
+    }
+    cleanups.push(() => {
+        sysActions = null;
+    });
+
     // ── Wi-Fi (PillToggle + SSID subpage) ─────────────────────────────
     const wifiControl = buildWifiControl({
         nav,
@@ -499,6 +551,7 @@ export function buildTogglesSection(parent, nav) {
             syncDark();
             syncNight();
             syncAirplane();
+            syncRotate();
             wifiControl.refresh?.();
             btControl?.refresh?.();
             netControl.refresh?.();

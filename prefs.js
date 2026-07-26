@@ -39,7 +39,7 @@ export default class DynamicBarPrefs extends ExtensionPreferences {
         });
         hover.add(this._spin(settings, 'hover-open-delay-ms', 'Open delay (ms)', 0, 2000, 25,
             'How long the pointer must rest on the notch before it expands. 0 expands immediately.'));
-        hover.add(this._spin(settings, 'hover-close-delay-ms', 'Close delay (ms)', 0, 2000, 25,
+        hover.add(this._spin(settings, 'hover-close-delay-ms', 'Close delay (ms)', 0, 5000, 50,
             'Grace period after the pointer leaves before the notch collapses. Also paces autohide.'));
         hover.add(this._switch(settings, 'hover-hint', 'Pressure hint',
             'Subtly swell the pill while the open delay counts down, so the notch acknowledges the hover.'));

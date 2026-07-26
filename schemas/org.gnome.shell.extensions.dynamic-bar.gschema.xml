@@ -131,10 +131,10 @@
     </key>
 
     <key name="hover-close-delay-ms" type="i">
-      <default>120</default>
-      <range min="0" max="2000"/>
+      <default>2000</default>
+      <range min="0" max="5000"/>
       <summary>Hover close delay</summary>
-      <description>How long after the pointer leaves before the notch collapses, in milliseconds. A small debounce stops the notch snapping shut when the cursor briefly clips its edge.</description>
+      <description>How long after the pointer leaves before the notch collapses, in milliseconds. Gives time to reach tray menus or move back onto the bar; 0 collapses immediately.</description>
     </key>
 
     <key name="hover-hint" type="b">

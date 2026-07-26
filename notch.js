@@ -152,6 +152,7 @@ class DynamicBarNotch extends St.Widget {
 
         this._autohideId = settings.connect('changed::autohide', () => this._syncAutohide());
 
+        this._menuHold = false;
         this._hoverId = this.connect('notify::hover', () => this._onHover());
         this.connect('motion-event', () => {
             this._syncWorkspacesHoverStyle();
@@ -182,6 +183,35 @@ class DynamicBarNotch extends St.Widget {
     }
 
     setMonitor(monitor) { this._monitor = monitor; this._reposition(); this._syncAutohide(); }
+
+    /**
+     * Pin the island open while an external popup (tray / clock menu) is up.
+     * Right-clicking AppIndicator icons moves the pointer onto the menu, which
+     * would otherwise clear hover and collapse the bar.
+     * @param {boolean} open
+     */
+    setMenuHold(open) {
+        const next = !!open;
+        if (next === this._menuHold)
+            return;
+        this._menuHold = next;
+        if (next) {
+            this._clearCloseTimer();
+            this._clearHideTimer();
+            this._clearOpenTimer();
+            this._retractHint();
+            return;
+        }
+        if (!this.hover) {
+            this._scheduleClose();
+            this._scheduleHide();
+        }
+    }
+
+    /** @returns {boolean} */
+    _interactionPinned() {
+        return !!(this._menuHold || this._playerPickerOpen);
+    }
 
     setPanelHeight(h) {
         if (h <= 0 || h === this._baseCh) return;
@@ -1539,7 +1569,7 @@ class DynamicBarNotch extends St.Widget {
 
     _syncAutohide() {
         const want = this._settings.get_boolean('autohide') &&
-            !this._open && !this._peeking && !this.hover;
+            !this._open && !this._peeking && !this.hover && !this._interactionPinned();
         if (want === this._hidden) {
             if (want) this.translation_y = this._autohideTarget();
             return;
@@ -1554,11 +1584,14 @@ class DynamicBarNotch extends St.Widget {
 
     _scheduleHide() {
         this._clearHideTimer();
+        if (this._interactionPinned())
+            return;
         if (!this._settings.get_boolean('autohide')) return;
         const delay = Math.max(250, this._settings.get_int('hover-close-delay-ms'));
         this._hideTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
             this._hideTimer = 0;
-            this._syncAutohide();
+            if (!this._interactionPinned())
+                this._syncAutohide();
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -1650,7 +1683,7 @@ class DynamicBarNotch extends St.Widget {
     _onHover() {
         this._syncWorkspacesHoverStyle();
         if (this.hover) { this._clearHideTimer(); this._syncAutohide(); }
-        else this._scheduleHide();
+        else if (!this._interactionPinned()) this._scheduleHide();
         if (!this._settings.get_boolean('open-on-hover')) return;
         if (this.hover) {
             this._clearCloseTimer();
@@ -1663,7 +1696,8 @@ class DynamicBarNotch extends St.Widget {
         } else {
             this._clearOpenTimer();
             this._retractHint();
-            this._scheduleClose();
+            if (!this._interactionPinned())
+                this._scheduleClose();
         }
     }
 
@@ -1734,10 +1768,13 @@ class DynamicBarNotch extends St.Widget {
 
     _scheduleClose() {
         this._clearCloseTimer();
+        if (this._interactionPinned())
+            return;
         const delay = Math.max(0, this._settings.get_int('hover-close-delay-ms'));
         this._closeTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
             this._closeTimer = 0;
-            if (!this.hover) this.close();
+            if (!this.hover && !this._interactionPinned())
+                this.close();
             return GLib.SOURCE_REMOVE;
         });
     }

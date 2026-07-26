@@ -873,6 +873,116 @@
     spacing: 8px;
 }
 
+.dynamic-bar-qs-bg-apps {
+    spacing: 8px;
+}
+
+.dynamic-bar-qs-bg-head {
+    spacing: 8px;
+}
+
+.dynamic-bar-qs-bg-hint {
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 11px;
+}
+
+.dynamic-bar-qs-bg-list {
+    spacing: 6px;
+}
+
+.dynamic-bar-qs-bg-row {
+    spacing: 10px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.dynamic-bar-qs-bg-row:hover {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+.dynamic-bar-qs-bg-icon {
+    icon-size: 22px;
+}
+
+.dynamic-bar-qs-bg-title {
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.dynamic-bar-qs-bg-message {
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 11px;
+}
+
+.dynamic-bar-qs-bg-quit {
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.dynamic-bar-qs-bg-quit:hover {
+    background-color: rgba(255, 80, 80, 0.28);
+}
+
+.dynamic-bar-qs-media {
+    spacing: 8px;
+}
+
+.dynamic-bar-qs-media-strip {
+    spacing: 10px;
+    padding: 8px 10px;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.dynamic-bar-qs-media-art {
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    min-height: 42px;
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.08);
+    background-size: cover;
+    background-position: center;
+}
+
+.dynamic-bar-qs-media-art.has-art {
+    background-color: transparent;
+}
+
+.dynamic-bar-qs-media-meta {
+    spacing: 2px;
+    min-width: 0;
+}
+
+.dynamic-bar-qs-media-title {
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.dynamic-bar-qs-media-artist {
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 11px;
+}
+
+.dynamic-bar-qs-media-controls {
+    spacing: 2px;
+}
+
+.dynamic-bar-qs-media-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 15px;
+}
+
+.dynamic-bar-qs-media-btn:hover {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
 .dynamic-bar-qs-system {
     spacing: 8px;
 }
