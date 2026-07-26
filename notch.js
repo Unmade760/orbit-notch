@@ -155,6 +155,7 @@ class DynamicBarNotch extends St.Widget {
         this._hoverId = this.connect('notify::hover', () => this._onHover());
         this.connect('button-press-event', () => this._onClick());
         this._mediaId = this._media.connect('changed', () => this._onMediaChanged());
+        this._watchWorkspacesHover();
 
         this._tickId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
             this._tick();
@@ -1046,6 +1047,30 @@ class DynamicBarNotch extends St.Widget {
         host.set_child(actor);
     }
 
+    /** Collapsed-state hover over workspace pills must not expand the island. */
+    _hoveringWorkspacesCollapsed() {
+        return !this._open && !!this._workspacesActor?.hover;
+    }
+
+    _watchWorkspacesHover() {
+        const actor = this._workspacesActor;
+        if (!actor || this._wsHoverId)
+            return;
+        this._wsHoverId = actor.connect('notify::hover', () => this._onWorkspacesHover());
+    }
+
+    _onWorkspacesHover() {
+        if (this._open || !this._settings.get_boolean('open-on-hover'))
+            return;
+        if (this._hoveringWorkspacesCollapsed()) {
+            this._clearOpenTimer();
+            this._retractHint();
+        } else if (this.hover) {
+            this._clearCloseTimer();
+            this._scheduleOpen();
+        }
+    }
+
     _iconButton(iconName, onClick) {
         const btn = new St.Button({ style_class: 'dynamic-bar-ctrl', can_focus: true });
         btn.set_child(new St.Icon({ icon_name: iconName, icon_size: 20 }));
@@ -1525,6 +1550,11 @@ class DynamicBarNotch extends St.Widget {
         if (!this._settings.get_boolean('open-on-hover')) return;
         if (this.hover) {
             this._clearCloseTimer();
+            if (this._hoveringWorkspacesCollapsed()) {
+                this._clearOpenTimer();
+                this._retractHint();
+                return;
+            }
             this._scheduleOpen();
         } else {
             this._clearOpenTimer();
@@ -1535,6 +1565,7 @@ class DynamicBarNotch extends St.Widget {
 
     _scheduleOpen() {
         if (this._openTimer) return;
+        if (this._hoveringWorkspacesCollapsed()) return;
         const delay = this._settings.get_int('hover-open-delay-ms');
         const midClose = !this._peeking && this._openFrac > 0.1;
         if (delay <= 0 || this._open || midClose) {
@@ -1544,12 +1575,15 @@ class DynamicBarNotch extends St.Widget {
         this._showHint();
         this._openTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
             this._openTimer = 0;
-            if (this.hover) this._openNow();
+            if (this.hover && !this._hoveringWorkspacesCollapsed())
+                this._openNow();
             return GLib.SOURCE_REMOVE;
         });
     }
 
     _openNow() {
+        if (this._hoveringWorkspacesCollapsed())
+            return;
         if (this._peeking) this._openToPeek();
         else this.open();
     }
@@ -1561,6 +1595,7 @@ class DynamicBarNotch extends St.Widget {
     _showHint() {
         if (!this._settings.get_boolean('hover-hint')) return;
         if (this._open || this._peeking) return;
+        if (this._hoveringWorkspacesCollapsed()) return;
         this._hinting = true;
         this._animateGeom(this._cw + HINT_GROW_W, this._ch + HINT_GROW_H, SPRINGS.hint);
     }
@@ -1574,6 +1609,9 @@ class DynamicBarNotch extends St.Widget {
 
     _onClick() {
         if (this._open) return Clutter.EVENT_PROPAGATE;
+        // Let workspace pills handle click / scroll without opening the island.
+        if (this._hoveringWorkspacesCollapsed())
+            return Clutter.EVENT_PROPAGATE;
         this._clearOpenTimer();
         this._openNow();
         return Clutter.EVENT_STOP;
@@ -1763,11 +1801,8 @@ class DynamicBarNotch extends St.Widget {
         if (!this._closedDot) return;
         const st = this._media.getState();
         const playing = st.hasPlayer && st.status === 'Playing';
-        if (this._unread) {
-            this._stopDotPulse();
-            this._closedDot.set_style('background-color: #3ad15a; border-radius: 999px;');
-            this._closedDot.visible = true;
-        } else if (playing) {
+        // Unread notification indicator disabled for now.
+        if (playing) {
             const a = this._accent;
             const col = a ? `rgb(${a.r},${a.g},${a.b})` : 'rgba(255,255,255,0.9)';
             this._closedDot.set_style(`background-color: ${col}; border-radius: 999px;`);
@@ -1848,6 +1883,10 @@ class DynamicBarNotch extends St.Widget {
         this._clearPeekTimer();
         this._clearHideTimer();
         if (this._autohideId) { this._settings.disconnect(this._autohideId); this._autohideId = 0; }
+        if (this._wsHoverId && this._workspacesActor) {
+            try { this._workspacesActor.disconnect(this._wsHoverId); } catch (e) {}
+            this._wsHoverId = 0;
+        }
         for (const id of this._transientTimeouts) GLib.Source.remove(id);
         this._transientTimeouts.clear();
         this._stopDotPulse();

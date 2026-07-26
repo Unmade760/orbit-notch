@@ -4,6 +4,8 @@ import NM from 'gi://NM';
 import St from 'gi://St';
 import UPowerGlib from 'gi://UPowerGlib';
 
+import * as Slider from 'resource:///org/gnome/shell/ui/slider.js';
+
 const VOLUME_ICONS = [
     'audio-volume-muted-symbolic',
     'audio-volume-low-symbolic',
@@ -69,12 +71,10 @@ export function buildQuickSettingsBody() {
     volBtn.set_child(volIcon);
     volRow.add_child(volBtn);
 
-    const volSlider = new St.Slider({
-        style_class: 'dynamic-bar-qs-slider',
-        value: 0,
-        x_expand: true,
-        accessible_name: 'Volume',
-    });
+    const volSlider = new Slider.Slider(0);
+    volSlider.add_style_class_name('dynamic-bar-qs-slider');
+    volSlider.x_expand = true;
+    volSlider.accessible_name = 'Volume';
     volRow.add_child(volSlider);
 
     const volPct = new St.Label({

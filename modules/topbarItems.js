@@ -149,7 +149,7 @@ export class TopbarItems {
         for (const box of boxes) {
             if (!box)
                 continue;
-            const id = box.connect('actor-added', (b, child) =>
+            const id = box.connect('child-added', (b, child) =>
                 this._onPanelActorAdded(b, child));
             this._boxIds.push({ box, id });
         }
