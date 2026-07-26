@@ -1,0 +1,749 @@
+.dynamic-bar {
+
+}
+
+.dynamic-bar-closed {
+    padding: 0 8px;
+    spacing: 6px;
+}
+
+.dynamic-bar-art-closed {
+    border-radius: 4px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.dynamic-bar-closed-dot {
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.9);
+}
+
+.dynamic-bar-closed-time {
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 12px;
+    font-weight: 600;
+    font-feature-settings: "tnum";
+}
+
+.dynamic-bar-header-date {
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 14px;
+    font-weight: 600;
+    font-feature-settings: "tnum";
+}
+
+.dynamic-bar-eq {
+    spacing: 2px;
+}
+
+.dynamic-bar-eq-bar {
+    background-color: rgba(255, 255, 255, 0.85);
+    border-radius: 2px;
+}
+
+.dynamic-bar-lyr {
+    padding: 0 10px;
+    spacing: 8px;
+}
+
+.dynamic-bar-lyr-art {
+    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.dynamic-bar-lyr-btn.active {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.dynamic-bar-open {
+    padding: 10px 22px 16px 22px;
+    spacing: 6px;
+}
+
+.dynamic-bar-body {
+    spacing: 18px;
+}
+
+.dynamic-bar-header {
+    spacing: 8px;
+    min-height: 26px;
+}
+
+.dynamic-bar-tabs {
+    spacing: 4px;
+}
+
+.dynamic-bar-tab {
+    color: rgba(255, 255, 255, 0.55);
+    border-radius: 8px;
+    padding: 5px 9px;
+    transition-duration: 150ms;
+}
+
+.dynamic-bar-tab:hover {
+    background-color: rgba(255, 255, 255, 0.10);
+    color: #ffffff;
+}
+
+.dynamic-bar-tab.active {
+    background-color: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+}
+
+.dynamic-bar-sys {
+    spacing: 8px;
+}
+
+.dynamic-bar-batt-pct {
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 13px;
+    font-weight: 600;
+    font-feature-settings: "tnum";
+}
+
+.dynamic-bar-batt-icon {
+    color: #3ad15a;
+}
+
+.dynamic-bar-art-open {
+    border-radius: 13px;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.dynamic-bar-meta {
+    spacing: 6px;
+}
+
+.dynamic-bar-title {
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+    max-width: 460px;
+}
+
+.dynamic-bar-artist {
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.dynamic-bar-scrub {
+    background-color: rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    margin: 8px 0 4px 0;
+    min-height: 6px;
+}
+
+.dynamic-bar-scrub-fill {
+    background-color: #ffffff;
+    border-radius: 999px;
+    min-width: 2px;
+}
+
+.dynamic-bar-times {
+    spacing: 0;
+}
+
+.dynamic-bar-time {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 10px;
+    font-feature-settings: "tnum";
+}
+
+.dynamic-bar-controls {
+    spacing: 18px;
+    margin-top: 6px;
+}
+
+.dynamic-bar-ctrl {
+    color: #ffffff;
+    border-radius: 999px;
+    padding: 6px;
+    transition-duration: 150ms;
+}
+
+.dynamic-bar-ctrl:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.dynamic-bar-ctrl:active {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.dynamic-bar-players {
+    spacing: 8px;
+    margin-top: 6px;
+}
+
+.dynamic-bar-player-chip {
+    border-radius: 999px;
+    padding: 5px 13px;
+    background-color: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.75);
+    transition-duration: 150ms;
+}
+
+.dynamic-bar-player-chip:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+}
+
+.dynamic-bar-player-chip.active {
+    background-color: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+}
+
+.dynamic-bar-player-chip-box {
+    spacing: 7px;
+}
+
+.dynamic-bar-player-chip-label {
+    font-size: 12px;
+    font-weight: 600;
+    max-width: 110px;
+}
+
+.dynamic-bar-player-dot {
+    border-radius: 999px;
+    background-color: #3ad15a;
+}
+
+.dynamic-bar-cal-wrap {
+    width: 250px;
+}
+
+.dynamic-bar-cal {
+    spacing: 10px;
+}
+
+.dynamic-bar-cal-header {
+    spacing: 8px;
+}
+
+.dynamic-bar-cal-month {
+    color: #ffffff;
+    font-size: 22px;
+    font-weight: 700;
+}
+
+.dynamic-bar-cal-year {
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 13px;
+    font-weight: 300;
+}
+
+.dynamic-bar-cal-nav {
+    spacing: 4px;
+}
+
+.dynamic-bar-cal-navbtn {
+    color: rgba(255, 255, 255, 0.55);
+    border-radius: 999px;
+    padding: 4px;
+    transition-duration: 150ms;
+}
+
+.dynamic-bar-cal-navbtn:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+}
+
+.dynamic-bar-cal-strip {
+    spacing: 6px;
+}
+
+.dynamic-bar-cal-cell {
+    spacing: 4px;
+    min-width: 30px;
+}
+
+.dynamic-bar-cal-wd {
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.dynamic-bar-cal-wd.today {
+    color: #2f88ff;
+}
+
+.dynamic-bar-cal-disc {
+    border-radius: 999px;
+}
+
+.dynamic-bar-cal-disc.today {
+    background-color: #2f88ff;
+}
+
+.dynamic-bar-cal-disc.sel {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.dynamic-bar-cal-num {
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.dynamic-bar-cal-disc.today .dynamic-bar-cal-num {
+    color: #ffffff;
+    font-weight: 800;
+}
+
+.dynamic-bar-cal-scroll {
+    max-height: 96px;
+}
+
+.dynamic-bar-cal-events {
+    spacing: 8px;
+}
+
+.dynamic-bar-cal-event {
+    spacing: 8px;
+}
+
+.dynamic-bar-cal-time {
+    min-width: 58px;
+    spacing: 0;
+}
+
+.dynamic-bar-cal-time-main {
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.dynamic-bar-cal-time-sub {
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.dynamic-bar-cal-check {
+    color: #3ad15a;
+}
+
+.dynamic-bar-cal-title {
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.dynamic-bar-cal-empty {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 13px;
+}
+
+.dynamic-bar-peek {
+    padding: 10px 18px;
+    spacing: 14px;
+}
+
+.dynamic-bar-peek-icon {
+    color: #ffffff;
+}
+
+.dynamic-bar-peek-txt {
+    spacing: 2px;
+}
+
+.dynamic-bar-peek-title {
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    max-width: 320px;
+}
+
+.dynamic-bar-peek-body {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 12px;
+    max-width: 320px;
+}
+
+.dynamic-bar-peek-app {
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 11px;
+}
+
+.dynamic-bar-notif-body {
+    padding: 8px 14px 14px 14px;
+    spacing: 8px;
+}
+
+.dynamic-bar-notif-head {
+    spacing: 8px;
+}
+
+.dynamic-bar-notif-title {
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.dynamic-bar-notif-clear {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 12px;
+    padding: 4px 12px;
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.dynamic-bar-notif-clear:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+}
+
+.dynamic-bar-notif-scroll {
+    max-height: 150px;
+}
+
+.dynamic-bar-notif-list {
+    spacing: 6px;
+}
+
+.dynamic-bar-notif-row {
+    padding: 8px 10px;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.dynamic-bar-notif-row:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.dynamic-bar-notif-icon {
+    color: #ffffff;
+}
+
+.dynamic-bar-notif-txt {
+    spacing: 2px;
+    padding: 0 10px;
+}
+
+.dynamic-bar-notif-row-title {
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    max-width: 460px;
+}
+
+.dynamic-bar-notif-row-body {
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 12px;
+    max-width: 460px;
+}
+
+.dynamic-bar-notif-time {
+    color: rgba(255, 255, 255, 0.4);
+    font-size: 11px;
+}
+
+.dynamic-bar-notif-empty {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 13px;
+    padding: 16px 0;
+}
+
+.dynamic-bar-ng {
+    spacing: 4px;
+    padding: 4px;
+    border-radius: 12px;
+    background-color: rgba(255, 255, 255, 0.04);
+}
+
+.dynamic-bar-ng-head {
+    spacing: 8px;
+    padding: 4px 6px;
+}
+
+.dynamic-bar-ng-icon {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.dynamic-bar-ng-name {
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.dynamic-bar-ng-count {
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 11px;
+    font-weight: 700;
+    background-color: rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    padding: 1px 8px;
+}
+
+.dynamic-bar-ng-btn {
+    color: rgba(255, 255, 255, 0.6);
+    border-radius: 999px;
+    padding: 4px;
+}
+
+.dynamic-bar-ng-btn:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+}
+
+.dynamic-bar-shelf-body {
+    padding: 8px 14px 14px 14px;
+    spacing: 8px;
+}
+
+.dynamic-bar-shelf-head {
+    spacing: 8px;
+}
+
+.dynamic-bar-shelf-title {
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.dynamic-bar-shelf-hint {
+    color: rgba(255, 255, 255, 0.4);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 4px 8px 0 0;
+}
+
+.dynamic-bar-tab.has-items {
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.dynamic-bar-shelf-scroll {
+    max-height: 150px;
+}
+
+.dynamic-bar-shelf-strip {
+    spacing: 12px;
+    padding: 6px 2px;
+}
+
+.dynamic-bar-shelf-card {
+    spacing: 5px;
+    padding: 8px;
+    width: 96px;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.dynamic-bar-shelf-card:hover {
+    background-color: rgba(255, 255, 255, 0.09);
+}
+
+.dynamic-bar-shelf-thumb {
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.07);
+    color: rgba(255, 255, 255, 0.9);
+    transition-duration: 120ms;
+}
+
+.dynamic-bar-shelf-thumb:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.dynamic-bar-shelf-name {
+    color: rgba(255, 255, 255, 0.82);
+    font-size: 11px;
+    font-weight: 600;
+    max-width: 84px;
+}
+
+.dynamic-bar-shelf-name.dynamic-bar-shelf-copied {
+    color: #3ad15a;
+    font-weight: 700;
+}
+
+.dynamic-bar-shelf-actions {
+    spacing: 10px;
+}
+
+.dynamic-bar-shelf-act {
+    color: rgba(255, 255, 255, 0.55);
+    border-radius: 999px;
+    padding: 3px;
+    transition-duration: 150ms;
+}
+
+.dynamic-bar-shelf-act:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+}
+
+.dynamic-bar-shelf-empty {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 13px;
+    padding: 22px 0;
+}
+
+.dynamic-bar-qs-body {
+    padding: 8px 14px 14px 14px;
+    spacing: 8px;
+}
+
+.dynamic-bar-qs-head {
+    spacing: 8px;
+}
+
+.dynamic-bar-qs-title {
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.dynamic-bar-qs-scroll {
+    max-height: 280px;
+}
+
+.dynamic-bar-qs-host {
+    spacing: 8px;
+    x-expand: true;
+}
+
+.dynamic-bar-qs-empty {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 13px;
+    padding: 22px 0;
+}
+
+.dynamic-bar-dock {
+    spacing: 10px;
+}
+
+.dynamic-bar-dock-apps {
+    spacing: 4px;
+}
+
+.dynamic-bar-workspaces {
+    spacing: 6px;
+    padding: 0 2px;
+}
+
+.dynamic-bar-workspace-dot {
+    width: 8px;
+    height: 8px;
+    min-width: 8px;
+    min-height: 8px;
+    border-radius: 99px;
+    background-color: rgba(255, 255, 255, 0.35);
+    padding: 0;
+}
+
+.dynamic-bar-workspace-dot:hover {
+    background-color: rgba(255, 255, 255, 0.55);
+}
+
+.dynamic-bar-workspace-dot.active {
+    width: 18px;
+    background-color: rgba(255, 255, 255, 0.92);
+}
+
+.dynamic-bar-dock-icon {
+    padding: 2px;
+    border-radius: 6px;
+}
+
+.dynamic-bar-dock-icon:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.dynamic-bar-dock-icon.running {
+    border-bottom: 2px solid rgba(255, 255, 255, 0.85);
+}
+
+.dynamic-bar-topbar-items {
+    spacing: 6px;
+}
+
+.dynamic-bar-pinned-body {
+    padding: 8px 14px 14px 14px;
+    spacing: 8px;
+}
+
+.dynamic-bar-pinned-head {
+    spacing: 8px;
+}
+
+.dynamic-bar-pinned-title {
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.dynamic-bar-pinned-scroll {
+    max-height: 150px;
+}
+
+/* Ultra-minimal horizontal scrollbar (only when .has-scrollbar) */
+.dynamic-bar-pinned-scroll.has-scrollbar StScrollBar {
+    min-height: 4px;
+    padding: 0;
+    margin: 2px 0 0 0;
+}
+
+.dynamic-bar-pinned-scroll.has-scrollbar StScrollBar StBin#trough {
+    background-color: transparent;
+    border: none;
+}
+
+.dynamic-bar-pinned-scroll.has-scrollbar StScrollBar StButton#hhandle,
+.dynamic-bar-pinned-scroll.has-scrollbar StScrollBar StButton#vhandle {
+    background-color: rgba(255, 255, 255, 0.35);
+    border-radius: 999px;
+    border: none;
+    min-width: 4px;
+    min-height: 4px;
+}
+
+.dynamic-bar-pinned-scroll.has-scrollbar StScrollBar StButton#hhandle:hover,
+.dynamic-bar-pinned-scroll.has-scrollbar StScrollBar StButton#vhandle:hover {
+    background-color: rgba(255, 255, 255, 0.55);
+}
+
+.dynamic-bar-pinned-scroll.has-scrollbar StScrollBar StButton#hhandle:active,
+.dynamic-bar-pinned-scroll.has-scrollbar StScrollBar StButton#vhandle:active {
+    background-color: rgba(255, 255, 255, 0.7);
+}
+
+.dynamic-bar-pinned-host {
+    x-expand: true;
+}
+
+.dynamic-bar-pinned-strip {
+    padding: 6px 0;
+}
+
+.dynamic-bar-pinned-gap {
+    min-width: 4px;
+}
+
+.dynamic-bar-pinned-icon {
+    padding: 8px;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.dynamic-bar-pinned-icon:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Running apps: underline cue (unlaunched pinned stay unmarked) */
+.dynamic-bar-pinned-icon.running {
+    border-bottom: 2px solid rgba(255, 255, 255, 0.85);
+}
+
+/* Focused app: stronger fill than hover */
+.dynamic-bar-pinned-icon.active {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.dynamic-bar-pinned-icon.active:hover {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.dynamic-bar-pinned-empty {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 13px;
+    padding: 22px 0;
+}
