@@ -2,6 +2,7 @@ import St from 'gi://St';
 
 import {createQsNav} from './nav.js';
 import {buildPrivacySection} from './privacy.js';
+import {buildSystemFooter} from './system.js';
 import {createSection} from './widgets.js';
 import {buildSlidersSection} from './sliders.js';
 import {buildTogglesSection} from './toggles.js';
@@ -10,7 +11,7 @@ import {buildTogglesSection} from './toggles.js';
  * Scrollable QS column in GNOME order:
  * privacy → sliders → pill grid → background apps → media → system footer.
  *
- * Phase 0–6 + 8: sliders, toggles, Wi-Fi/BT, contextual net, privacy.
+ * Phase 0–8: sliders, toggles, network, privacy, system footer.
  *
  * @returns {{ actor: St.Widget, refresh: Function, destroy: Function }}
  */
@@ -66,19 +67,21 @@ export function buildQsLayout() {
     column.add_child(media.actor);
 
     const system = createSection('dynamic-bar-qs-section dynamic-bar-qs-system');
-    system.setVisible(false);
     column.add_child(system.actor);
+    const systemCtl = buildSystemFooter(system.body, nav);
 
     const refresh = () => {
         privacyCtl.refresh?.();
         sliders.refresh?.();
         toggles.refresh?.();
+        systemCtl.refresh?.();
         try {
             column.queue_relayout?.();
         } catch (e) {}
     };
 
     const destroy = () => {
+        systemCtl.destroy?.();
         privacyCtl.destroy?.();
         toggles.destroy?.();
         sliders.destroy?.();

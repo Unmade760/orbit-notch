@@ -873,8 +873,48 @@
     spacing: 8px;
 }
 
+.dynamic-bar-qs-system {
+    spacing: 8px;
+}
+
+.dynamic-bar-qs-system-footer {
+    spacing: 12px;
+    padding: 4px 2px 0 2px;
+}
+
 .dynamic-bar-qs-batt-row {
-    /* battery is informational — same chrome as other rows */
+    spacing: 10px;
+    min-width: 90px;
+}
+
+.dynamic-bar-qs-batt-pct {
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.dynamic-bar-qs-batt-time {
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 11px;
+}
+
+.dynamic-bar-qs-footer-actions {
+    spacing: 6px;
+}
+
+.dynamic-bar-qs-footer-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 18px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.dynamic-bar-qs-footer-btn:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.dynamic-bar-qs-power-list {
+    spacing: 6px;
 }
 
 .dynamic-bar-qs-empty {
