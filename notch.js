@@ -41,7 +41,7 @@ const clamp01 = t => Math.max(0, Math.min(1, t));
 
 export const DynamicBarNotch = GObject.registerClass(
 class DynamicBarNotch extends St.Widget {
-    _init(settings, media, openPrefs) {
+    _init(settings, media, openPrefs, trayActor = null, workspacesActor = null) {
         super._init({
             style_class: 'dynamic-bar',
             reactive: true,
@@ -53,6 +53,8 @@ class DynamicBarNotch extends St.Widget {
         this._settings = settings;
         this._media = media;
         this._openPrefsCb = openPrefs || null;
+        this._trayActor = trayActor || null;
+        this._workspacesActor = workspacesActor || null;
         this._transientTimeouts = new Set();
         this._monitor = null;
         this._open = false;
@@ -396,6 +398,14 @@ class DynamicBarNotch extends St.Widget {
         this._closedDot.translation_y = -2;
         this._closedLayer.add_child(this._closedDot);
 
+        // Host for Dock workspace pills (visible on the collapsed pill).
+        this._closedWsHost = new St.Bin({
+            style_class: 'dynamic-bar-ws-host',
+            y_align: Clutter.ActorAlign.CENTER,
+            x_expand: false,
+        });
+        this._closedLayer.add_child(this._closedWsHost);
+
         this._closedLayer.add_child(new St.Widget({ x_expand: true }));
         this._closedTime = new St.Label({
             style_class: 'dynamic-bar-closed-time', y_align: Clutter.ActorAlign.CENTER });
@@ -408,6 +418,7 @@ class DynamicBarNotch extends St.Widget {
         this.add_child(this._closedLayer);
 
         this._buildLyricsLayer();
+        this._mountWorkspaces(false);
     }
 
     _buildLyricsLayer() {
@@ -940,6 +951,14 @@ class DynamicBarNotch extends St.Widget {
     _buildHeader() {
         const header = new St.BoxLayout({ style_class: 'dynamic-bar-header' });
 
+        // Host for workspace pills while the island is expanded (closed layer fades out).
+        this._headerWsHost = new St.Bin({
+            style_class: 'dynamic-bar-ws-host',
+            y_align: Clutter.ActorAlign.CENTER,
+            x_expand: false,
+        });
+        header.add_child(this._headerWsHost);
+
         const tabs = new St.BoxLayout({ style_class: 'dynamic-bar-tabs' });
         this._homeTab = this._tabButton('go-home-symbolic');
         this._homeTab.add_style_class_name('active');
@@ -977,6 +996,14 @@ class DynamicBarNotch extends St.Widget {
         header.add_child(this._headerDate);
         header.add_child(new St.Widget({ x_expand: true }));
 
+        // Tray strip owned by TopbarItems — do not destroy in notch teardown.
+        if (this._trayActor) {
+            const trayParent = this._trayActor.get_parent();
+            if (trayParent)
+                trayParent.remove_child(this._trayActor);
+            header.add_child(this._trayActor);
+        }
+
         const sys = new St.BoxLayout({ style_class: 'dynamic-bar-sys' });
         const gear = this._tabButton('emblem-system-symbolic');
         gear.connect('clicked', () => this._openPrefs());
@@ -995,6 +1022,28 @@ class DynamicBarNotch extends St.Widget {
         btn.set_child(new St.Icon({ icon_name: iconName, icon_size: 16 }));
         this._addPress(btn);
         return btn;
+    }
+
+    /**
+     * Reparent Dock workspace pills between the collapsed pill and open header.
+     * Dock owns the actor lifecycle — only move it, never destroy it here.
+     * @param {boolean} toHeader
+     */
+    _mountWorkspaces(toHeader) {
+        const actor = this._workspacesActor;
+        if (!actor)
+            return;
+
+        const host = toHeader ? this._headerWsHost : this._closedWsHost;
+        if (!host)
+            return;
+
+        const parent = actor.get_parent();
+        if (parent === host)
+            return;
+        if (parent)
+            parent.remove_child(actor);
+        host.set_child(actor);
     }
 
     _iconButton(iconName, onClick) {
@@ -1411,6 +1460,7 @@ class DynamicBarNotch extends St.Widget {
         this._hinting = false;
         if (this._open && this.width >= this._openW - 1) return;
         this._open = true;
+        this._mountWorkspaces(true);
         this._syncAutohide();
         this._clearCloseTimer();
         this._calendar.resetSelected();
@@ -1459,6 +1509,7 @@ class DynamicBarNotch extends St.Widget {
         // selected with an empty strip after launching an app.
         this._releasePinned?.();
         this._resetToHomeView();
+        this._mountWorkspaces(false);
 
         this._animateGeom(this._cw, this._ch, SPRINGS.close, () => {
             this._closePlayerPicker(true);
@@ -1829,5 +1880,27 @@ class DynamicBarNotch extends St.Widget {
         if (this._calendar) { this._calendar.stop(); this._calendar = null; }
         if (this._upower && this._battId) { this._upower.disconnect(this._battId); this._battId = 0; }
         this._upower = null;
+
+        // Release tray host without destroying it (TopbarItems owns lifecycle).
+        if (this._trayActor) {
+            try {
+                const parent = this._trayActor.get_parent();
+                if (parent)
+                    parent.remove_child(this._trayActor);
+            } catch (e) {}
+            this._trayActor = null;
+        }
+
+        // Release workspace pills without destroying them (Dock owns lifecycle).
+        if (this._workspacesActor) {
+            try {
+                const parent = this._workspacesActor.get_parent();
+                if (parent)
+                    parent.remove_child(this._workspacesActor);
+            } catch (e) {}
+            this._workspacesActor = null;
+        }
+        this._closedWsHost = null;
+        this._headerWsHost = null;
     }
 });

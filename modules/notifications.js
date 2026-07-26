@@ -6,13 +6,14 @@ import { SharedVisualizerEngine } from '../visualizer.js';
 
 /** Retains the original island's media/notification features. */
 export class Notifications {
-    constructor(settings, openPreferences) {
+    constructor(settings, openPreferences, trayActor = null, workspacesActor = null) {
         this._settings = settings;
 
         this._media = new DynamicBarMediaController(this._settings);
         this._media.start();
 
-        this._notch = new DynamicBarNotch(this._settings, this._media, openPreferences);
+        this._notch = new DynamicBarNotch(
+            this._settings, this._media, openPreferences, trayActor, workspacesActor);
         Main.layoutManager.addTopChrome(this._notch, {
             trackFullscreen: true,
             affectsStruts: false,

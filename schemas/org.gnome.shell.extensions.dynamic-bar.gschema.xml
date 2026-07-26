@@ -208,8 +208,8 @@
 
     <key name="pinned-apps-scrollbar" type="b">
       <default>false</default>
-      <summary>Pinned Apps scrollbar</summary>
-      <description>When on, the Pinned Apps strip shows every favorite and can scroll horizontally. When off, at most 8 apps are shown and icons scale to fit.</description>
+      <summary>Apps scrollbar</summary>
+      <description>When on, the Apps strip shows every favorite and running app with a horizontal scrollbar. When off, at most 8 icons are shown (running apps are always kept; unlaunched favorites may be trimmed) and icons scale to fit.</description>
     </key>
 
     <key name="lyrics-mode" type="b">

@@ -93,6 +93,15 @@
     spacing: 8px;
 }
 
+.dynamic-bar-tray {
+    spacing: 4px;
+    padding: 0 4px;
+}
+
+.dynamic-bar-tray .panel-status-indicators-box {
+    spacing: 4px;
+}
+
 .dynamic-bar-batt-pct {
     color: rgba(255, 255, 255, 0.85);
     font-size: 13px;
@@ -579,7 +588,7 @@
 
 .dynamic-bar-qs-body {
     padding: 8px 14px 14px 14px;
-    spacing: 8px;
+    spacing: 10px;
 }
 
 .dynamic-bar-qs-head {
@@ -592,6 +601,86 @@
     font-weight: 700;
 }
 
+.dynamic-bar-qs-panel {
+    spacing: 10px;
+}
+
+.dynamic-bar-qs-row {
+    spacing: 12px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.dynamic-bar-qs-icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+}
+
+.dynamic-bar-qs-icon-btn:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.dynamic-bar-qs-icon {
+    color: rgba(255, 255, 255, 0.92);
+}
+
+.dynamic-bar-qs-slider {
+    -st-height: 4px;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.dynamic-bar-qs-pct {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 12px;
+    font-feature-settings: "tnum";
+    min-width: 36px;
+    text-align: right;
+}
+
+.dynamic-bar-qs-toggle {
+    border-radius: 12px;
+    padding: 2px 4px;
+    background-color: transparent;
+}
+
+.dynamic-bar-qs-toggle:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.dynamic-bar-qs-toggle.active {
+    background-color: rgba(255, 255, 255, 0.10);
+}
+
+.dynamic-bar-qs-toggle-inner {
+    spacing: 12px;
+    padding: 4px 2px;
+}
+
+.dynamic-bar-qs-toggle-label {
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.dynamic-bar-qs-toggle-state {
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 12px;
+}
+
+.dynamic-bar-qs-batt-row {
+    /* battery is informational — same chrome as other rows */
+}
+
+.dynamic-bar-qs-empty {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 13px;
+    padding: 22px 0;
+}
+
 .dynamic-bar-qs-scroll {
     max-height: 280px;
 }
@@ -599,12 +688,6 @@
 .dynamic-bar-qs-host {
     spacing: 8px;
     x-expand: true;
-}
-
-.dynamic-bar-qs-empty {
-    color: rgba(255, 255, 255, 0.5);
-    font-size: 13px;
-    padding: 22px 0;
 }
 
 .dynamic-bar-dock {
@@ -617,6 +700,10 @@
 
 .dynamic-bar-workspaces {
     spacing: 6px;
+    padding: 0 4px;
+}
+
+.dynamic-bar-ws-host {
     padding: 0 2px;
 }
 
@@ -671,6 +758,12 @@
     font-weight: 700;
 }
 
+.dynamic-bar-pinned-hint {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 12px;
+    font-weight: 500;
+}
+
 .dynamic-bar-pinned-scroll {
     max-height: 150px;
 }
@@ -711,7 +804,7 @@
 }
 
 .dynamic-bar-pinned-strip {
-    padding: 6px 0;
+    padding: 4px 0 8px 0;
 }
 
 .dynamic-bar-pinned-gap {
@@ -719,7 +812,7 @@
 }
 
 .dynamic-bar-pinned-icon {
-    padding: 8px;
+    padding: 6px 8px 4px 8px;
     border-radius: 14px;
     background-color: rgba(255, 255, 255, 0.05);
 }
@@ -728,9 +821,24 @@
     background-color: rgba(255, 255, 255, 0.12);
 }
 
-/* Running apps: underline cue (unlaunched pinned stay unmarked) */
-.dynamic-bar-pinned-icon.running {
-    border-bottom: 2px solid rgba(255, 255, 255, 0.85);
+.dynamic-bar-pinned-icon-wrap {
+    spacing: 4px;
+}
+
+/* Running / focused: visible dot under the icon (unlaunched pinned: no dot) */
+.dynamic-bar-pinned-running-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.85);
+    min-width: 5px;
+    min-height: 5px;
+}
+
+.dynamic-bar-pinned-icon.active .dynamic-bar-pinned-running-dot {
+    width: 14px;
+    min-width: 14px;
+    background-color: #ffffff;
 }
 
 /* Focused app: stronger fill than hover */

@@ -42,18 +42,40 @@ export function isAppRunning(app) {
 export function getDockApps(appSystem = null, favorites = null) {
     const system = appSystem ?? Shell.AppSystem.get_default();
     const favs = favorites ?? AppFavorites.getAppFavorites();
-    const favMap = favs.getFavoriteMap();
-    const apps = [];
-
-    for (const app of Object.values(favMap))
-        apps.push(app);
+    const apps = favs.getFavorites().slice();
+    const seen = new Set(apps.map(a => a.get_id()));
 
     for (const app of system.get_running()) {
-        if (!(app.get_id() in favMap))
+        const id = app.get_id();
+        if (!seen.has(id)) {
+            seen.add(id);
             apps.push(app);
+        }
     }
 
     return apps;
+}
+
+/**
+ * When the scrollbar is off, cap unlaunched favorites — never drop running apps.
+ * If running alone exceeds the limit, show every running app.
+ */
+export function applyAppsSmartLimit(apps, limit = PINNED_SMART_LIMIT) {
+    if (!apps || apps.length <= limit)
+        return apps;
+
+    const running = apps.filter(isAppRunning);
+    const unlaunched = apps.filter(a => !isAppRunning(a));
+
+    if (running.length >= limit)
+        return running;
+
+    const room = Math.max(0, limit - running.length);
+    const keepIds = new Set([
+        ...unlaunched.slice(0, room).map(a => a.get_id()),
+        ...running.map(a => a.get_id()),
+    ]);
+    return apps.filter(a => keepIds.has(a.get_id()));
 }
 
 function _actorWidth(actor) {
@@ -174,7 +196,7 @@ export function populatePinnedStrip(strip, apps, onActivated, iconSize, span, fo
 }
 
 /**
- * Clickable app button with St.Icon.
+ * Clickable app button with St.Icon + running/active indicator dot.
  * @param {object} [flags]
  * @param {boolean} [flags.running]
  * @param {boolean} [flags.active]
@@ -193,16 +215,35 @@ export function createPinnedAppButton(app, onActivated, iconSize = PINNED_ICON_S
         y_expand: false,
     });
 
+    const wrap = new St.BoxLayout({
+        style_class: 'dynamic-bar-pinned-icon-wrap',
+        vertical: true,
+        x_align: Clutter.ActorAlign.CENTER,
+        y_align: Clutter.ActorAlign.CENTER,
+    });
+
     const gicon = app.app_info?.get_icon?.() ?? null;
     const icon = new St.Icon({
         style_class: 'dynamic-bar-pinned-icon-image',
         icon_size: iconSize,
         fallback_icon_name: 'application-x-executable',
+        x_align: Clutter.ActorAlign.CENTER,
     });
     if (gicon)
         icon.set_gicon(gicon);
-    btn.set_child(icon);
+    wrap.add_child(icon);
+
+    // Dedicated indicator (border-bottom was clipped by ScrollView / easy to miss).
+    const dot = new St.Widget({
+        style_class: 'dynamic-bar-pinned-running-dot',
+        x_align: Clutter.ActorAlign.CENTER,
+        visible: running || active,
+    });
+    wrap.add_child(dot);
+
+    btn.set_child(wrap);
     btn._pinnedIcon = icon;
+    btn._runningDot = dot;
     btn._appId = app.get_id();
     btn.tooltip_text = app.get_name();
 
@@ -244,6 +285,11 @@ export function buildPinnedAppsBody(onActivated, settings = null) {
         text: 'Apps',
         x_expand: true,
     }));
+    const runningHint = new St.Label({
+        style_class: 'dynamic-bar-pinned-hint',
+        text: '',
+    });
+    head.add_child(runningHint);
     actor.add_child(head);
 
     // Stable tree: host → scroll → strip (BoxLayout / StScrollable).
@@ -378,8 +424,9 @@ export function buildPinnedAppsBody(onActivated, settings = null) {
         try {
             let apps = appsCache;
             const scrollingPref = scrollEnabled();
-            if (!scrollingPref && apps.length > PINNED_SMART_LIMIT)
-                apps = apps.slice(0, PINNED_SMART_LIMIT);
+            // Never truncate running apps behind the favorites-only 8-cap.
+            if (!scrollingPref)
+                apps = applyAppsSmartLimit(apps, PINNED_SMART_LIMIT);
 
             const size = computePinnedIconSize(
                 apps.length, width, scrollingPref);
@@ -416,6 +463,10 @@ export function buildPinnedAppsBody(onActivated, settings = null) {
         lastContentKey = '';
         paintTries = 0;
         appsCache = getDockApps(appSystem, favorites);
+        const nRunning = appsCache.filter(isAppRunning).length;
+        runningHint.text = nRunning > 0
+            ? `${nRunning} running`
+            : '';
         paint();
         schedulePaint();
     };
@@ -508,8 +559,9 @@ export class Dock {
             y_align: Clutter.ActorAlign.CENTER,
         });
 
-        // Workspace pills sit beside the pinned/running apps strip — separate
-        // boxes so app redisplay never destroys workspace actors (and vice versa).
+        // Workspace pills are mounted by the notch (closed pill / header), not
+        // under _box, so they show in the island without a separate bar host.
+        // Apps stay in _box for the future main-bar strip.
         this._workspacesBox = new St.BoxLayout({
             style_class: 'dynamic-bar-workspaces',
             reactive: true,
@@ -524,7 +576,6 @@ export class Dock {
             x_expand: false,
             y_align: Clutter.ActorAlign.CENTER,
         });
-        this._box.add_child(this._workspacesBox);
         this._box.add_child(this._appsBox);
 
         this._scrollId = this._workspacesBox.connect('scroll-event',
@@ -554,9 +605,14 @@ export class Dock {
         this._redisplayApps();
     }
 
-    /** Injectible container for the main bar. */
+    /** Injectible container for the main bar (apps strip). */
     getActor() {
         return this._box;
+    }
+
+    /** Workspace pills — notch mounts this into the closed pill / open header. */
+    getWorkspacesActor() {
+        return this._workspacesBox;
     }
 
     /** @deprecated use _redisplayApps — kept for any external callers */
@@ -680,7 +736,13 @@ export class Dock {
             this._installedId = 0;
         }
 
-        this._workspacesBox = null;
+        if (this._workspacesBox) {
+            const parent = this._workspacesBox.get_parent();
+            if (parent)
+                parent.remove_child(this._workspacesBox);
+            this._workspacesBox.destroy();
+            this._workspacesBox = null;
+        }
         this._appsBox = null;
 
         if (this._box) {

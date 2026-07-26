@@ -211,11 +211,11 @@ export default class DynamicBarPrefs extends ExtensionPreferences {
         page.add(qs);
 
         const pinned = new Adw.PreferencesGroup({
-            title: 'Pinned Apps',
-            description: 'Favorites from the GNOME dash, shown in the island app-grid tab.',
+            title: 'Apps',
+            description: 'Favorites and running apps in the expanded Dynamic Bar app-grid tab.',
         });
         pinned.add(this._switch(settings, 'pinned-apps-scrollbar', 'Enable scrollbar',
-            'Show every pinned app with a minimal horizontal scrollbar. When off, at most 8 apps are shown and icons scale to fit the strip.'));
+            'Show every favorite and running app with a minimal horizontal scrollbar. When off, at most 8 icons are shown (running apps are always kept) and icons scale to fit the strip.'));
         page.add(pinned);
 
         const lyrics = new Adw.PreferencesGroup({
