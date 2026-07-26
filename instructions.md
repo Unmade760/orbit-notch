@@ -10,7 +10,10 @@ Refactor this forked dynamic island extension into a complete "Dynamic Bar" that
 2. `dock.js`: Handles favorite apps and running window states.
 3. `workspaces.js`: Manages workspace switching pills/dots.
 4. `notifications.js`: Retains the original island's media/notification features.
-5. `quickSettings.js`: Custom Quick Settings UI (Volume via Gvc, Wi-Fi via NM, Battery via UPower) — does **not** reparent `Main.panel.statusArea.quickSettings`.
+5. `quickSettings.js`: **Full custom Quick Settings UI inside the island** (facade over `modules/qs/*`).
+   - Target parity with GNOME QS (privacy, sliders, pill toggles, contextual network, background apps, media, system footer), built phased.
+   - Uses session backends (`Gvc`, `NM`, `Main.brightnessManager`, D-Bus, etc.).
+   - Does **not** reparent or embed `Main.panel.statusArea.quickSettings`.
 
 # Lifecycle
 The main `extension.js` must safely instantiate these modules in `enable()` and destroy them cleanly in `disable()`, while also hiding `Main.panel`.

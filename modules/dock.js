@@ -585,8 +585,37 @@ export class Dock {
         });
         this._box.add_child(this._appsBox);
 
-        this._scrollId = this._workspacesShell.connect('scroll-event',
-            (_actor, event) => Main.wm.handleWorkspaceScroll(event));
+        // Scroll must be handled on shell, inner strip, and each dot — Clutter
+        // delivers scroll-event to the actor under the pointer (often a pill),
+        // so a shell-only handler feels intermittent.
+        this._onWorkspaceScroll = (_actor, event) =>
+            Main.wm.handleWorkspaceScroll(event);
+        this._scrollId = this._workspacesShell.connect(
+            'scroll-event', this._onWorkspaceScroll);
+        this._scrollBoxId = this._workspacesBox.connect(
+            'scroll-event', this._onWorkspaceScroll);
+
+        const syncHover = () => this._syncWorkspacesShellHover();
+        this._workspacesShell.connect('enter-event', () => {
+            syncHover();
+            return Clutter.EVENT_PROPAGATE;
+        });
+        this._workspacesShell.connect('leave-event', (_a, event) => {
+            const related = event.get_related?.() ?? null;
+            if (related && this._workspacesShell.contains(related)) {
+                syncHover();
+                return Clutter.EVENT_PROPAGATE;
+            }
+            GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                syncHover();
+                return GLib.SOURCE_REMOVE;
+            });
+            return Clutter.EVENT_PROPAGATE;
+        });
+        this._workspacesShell.connect('motion-event', () => {
+            syncHover();
+            return Clutter.EVENT_PROPAGATE;
+        });
 
         this._workspaceManager = global.workspace_manager;
         this._nWorkspacesId = this._workspaceManager.connect(
@@ -620,6 +649,28 @@ export class Dock {
     /** Workspace capsule — notch mounts this into the closed pill / open header. */
     getWorkspacesActor() {
         return this._workspacesShell;
+    }
+
+    /** CSS :hover on the Bin misses when the pointer is on a child dot. */
+    _syncWorkspacesShellHover() {
+        const shell = this._workspacesShell;
+        if (!shell)
+            return;
+        let over = false;
+        if (shell.mapped) {
+            try {
+                const [x, y] = global.get_pointer();
+                const [ax, ay] = shell.get_transformed_position();
+                const [aw, ah] = shell.get_transformed_size();
+                over = x >= ax && x <= ax + aw && y >= ay && y <= ay + ah;
+            } catch (e) {
+                over = !!shell.hover;
+            }
+        }
+        if (over)
+            shell.add_style_class_name('hovered');
+        else
+            shell.remove_style_class_name('hovered');
     }
 
     /** @deprecated use _redisplayApps — kept for any external callers */
@@ -683,6 +734,25 @@ export class Dock {
             return Clutter.EVENT_STOP;
         });
 
+        btn.connect('scroll-event', this._onWorkspaceScroll);
+
+        // Keep capsule hover bg in sync while the pointer is on a dot.
+        btn.connect('enter-event', () => {
+            this._workspacesShell?.add_style_class_name('hovered');
+            return Clutter.EVENT_PROPAGATE;
+        });
+        btn.connect('leave-event', () => {
+            GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this._syncWorkspacesShellHover();
+                return GLib.SOURCE_REMOVE;
+            });
+            return Clutter.EVENT_PROPAGATE;
+        });
+        btn.connect('motion-event', () => {
+            this._workspacesShell?.add_style_class_name('hovered');
+            return Clutter.EVENT_PROPAGATE;
+        });
+
         return btn;
     }
 
@@ -729,6 +799,11 @@ export class Dock {
             this._workspacesShell.disconnect(this._scrollId);
             this._scrollId = 0;
         }
+        if (this._scrollBoxId && this._workspacesBox) {
+            this._workspacesBox.disconnect(this._scrollBoxId);
+            this._scrollBoxId = 0;
+        }
+        this._onWorkspaceScroll = null;
 
         if (this._favChangedId) {
             this._favorites.disconnect(this._favChangedId);

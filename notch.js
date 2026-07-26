@@ -153,6 +153,15 @@ class DynamicBarNotch extends St.Widget {
         this._autohideId = settings.connect('changed::autohide', () => this._syncAutohide());
 
         this._hoverId = this.connect('notify::hover', () => this._onHover());
+        this.connect('motion-event', () => {
+            this._syncWorkspacesHoverStyle();
+            if (this.hover && !this._open && this._settings.get_boolean('open-on-hover') &&
+                this._hoveringWorkspacesCollapsed()) {
+                this._clearOpenTimer();
+                this._retractHint();
+            }
+            return Clutter.EVENT_PROPAGATE;
+        });
         this.connect('button-press-event', () => this._onClick());
         this._mediaId = this._media.connect('changed', () => this._onMediaChanged());
         this._watchWorkspacesHover();
@@ -1068,27 +1077,53 @@ class DynamicBarNotch extends St.Widget {
         }
     }
 
+    /**
+     * Drive capsule hover bg via a class — CSS :hover on the Bin is unreliable
+     * when the pointer is over a child workspace dot.
+     */
+    _syncWorkspacesHoverStyle() {
+        const actor = this._workspacesActor;
+        if (!actor)
+            return;
+        if (this._isPointerOverWorkspaces())
+            actor.add_style_class_name('hovered');
+        else
+            actor.remove_style_class_name('hovered');
+    }
+
     _watchWorkspacesHover() {
         const actor = this._workspacesActor;
         if (!actor || this._wsEnterId)
             return;
 
         this._wsEnterId = actor.connect('enter-event', () => {
+            this._syncWorkspacesHoverStyle();
             this._onWorkspacesHover();
             return Clutter.EVENT_PROPAGATE;
         });
         this._wsLeaveId = actor.connect('leave-event', (_a, event) => {
             // Ignore leave when the pointer moves into a child (a workspace dot).
             const related = event.get_related?.() ?? null;
-            if (related && actor.contains(related))
+            if (related && actor.contains(related)) {
+                this._syncWorkspacesHoverStyle();
                 return Clutter.EVENT_PROPAGATE;
-            this._onWorkspacesHover();
+            }
+            // Defer so child leave→parent leave ordering settles.
+            GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this._syncWorkspacesHoverStyle();
+                this._onWorkspacesHover();
+                return GLib.SOURCE_REMOVE;
+            });
             return Clutter.EVENT_PROPAGATE;
         });
-        this._wsHoverId = actor.connect('notify::hover', () => this._onWorkspacesHover());
+        this._wsHoverId = actor.connect('notify::hover', () => {
+            this._syncWorkspacesHoverStyle();
+            this._onWorkspacesHover();
+        });
     }
 
     _onWorkspacesHover() {
+        this._syncWorkspacesHoverStyle();
         if (this._open || !this._settings.get_boolean('open-on-hover'))
             return;
         if (this._hoveringWorkspacesCollapsed()) {
@@ -1574,6 +1609,7 @@ class DynamicBarNotch extends St.Widget {
     }
 
     _onHover() {
+        this._syncWorkspacesHoverStyle();
         if (this.hover) { this._clearHideTimer(); this._syncAutohide(); }
         else this._scheduleHide();
         if (!this._settings.get_boolean('open-on-hover')) return;
@@ -1828,19 +1864,9 @@ class DynamicBarNotch extends St.Widget {
 
     _updateClosedDot() {
         if (!this._closedDot) return;
-        const st = this._media.getState();
-        const playing = st.hasPlayer && st.status === 'Playing';
-        // Unread notification indicator disabled for now.
-        if (playing) {
-            const a = this._accent;
-            const col = a ? `rgb(${a.r},${a.g},${a.b})` : 'rgba(255,255,255,0.9)';
-            this._closedDot.set_style(`background-color: ${col}; border-radius: 999px;`);
-            this._closedDot.visible = true;
-            this._startDotPulse();
-        } else {
-            this._stopDotPulse();
-            this._closedDot.visible = false;
-        }
+        // Idle-state notification + media dots disabled for now.
+        this._stopDotPulse();
+        this._closedDot.visible = false;
     }
 
     _startDotPulse() {

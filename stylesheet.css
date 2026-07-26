@@ -601,6 +601,35 @@
     font-weight: 700;
 }
 
+.dynamic-bar-qs-nav {
+    x-expand: true;
+    y-expand: true;
+}
+
+.dynamic-bar-qs-nav-root {
+    spacing: 0;
+}
+
+.dynamic-bar-qs-column {
+    spacing: 12px;
+    x-expand: true;
+}
+
+.dynamic-bar-qs-section {
+    spacing: 8px;
+}
+
+.dynamic-bar-qs-section-title {
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 0 4px;
+}
+
+.dynamic-bar-qs-section-body {
+    spacing: 8px;
+}
+
 .dynamic-bar-qs-panel {
     spacing: 10px;
 }
@@ -671,6 +700,54 @@
     font-size: 12px;
 }
 
+.dynamic-bar-qs-pill {
+    spacing: 6px;
+    padding: 4px;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.dynamic-bar-qs-pill.active {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.dynamic-bar-qs-pill-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.dynamic-bar-qs-pill-icon:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.dynamic-bar-qs-pill-text {
+    border-radius: 10px;
+    padding: 2px 4px;
+}
+
+.dynamic-bar-qs-pill-text:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.dynamic-bar-qs-pill-text-inner {
+    spacing: 8px;
+}
+
+.dynamic-bar-qs-subpage {
+    spacing: 10px;
+    padding: 0;
+}
+
+.dynamic-bar-qs-subpage-head {
+    spacing: 10px;
+}
+
+.dynamic-bar-qs-subpage-body {
+    spacing: 8px;
+}
+
 .dynamic-bar-qs-batt-row {
     /* battery is informational — same chrome as other rows */
 }
@@ -705,7 +782,8 @@
     transition-duration: 140ms;
 }
 
-.dynamic-bar-workspaces:hover {
+.dynamic-bar-workspaces:hover,
+.dynamic-bar-workspaces.hovered {
     background-color: rgba(255, 255, 255, 0.16);
 }
 
