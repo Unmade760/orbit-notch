@@ -3,12 +3,13 @@ import St from 'gi://St';
 import {createQsNav} from './nav.js';
 import {createSection} from './widgets.js';
 import {buildSlidersSection} from './sliders.js';
+import {buildTogglesSection} from './toggles.js';
 
 /**
  * Scrollable QS column in GNOME order:
  * privacy → sliders → pill grid → background apps → media → system footer.
  *
- * Phase 0/1: only sliders are populated; other sections are empty hosts.
+ * Phase 0–3: sliders + simple toggles + power profiles.
  *
  * @returns {{ actor: St.Widget, refresh: Function, destroy: Function }}
  */
@@ -50,9 +51,8 @@ export function buildQsLayout() {
     const sliders = buildSlidersSection(slidersSection.body);
 
     const pills = createSection('dynamic-bar-qs-section dynamic-bar-qs-pills');
-    // Empty until Phase 2+; keep host for layout stability.
-    pills.setVisible(false);
     column.add_child(pills.actor);
+    const toggles = buildTogglesSection(pills.body, nav);
 
     const bgApps = createSection('dynamic-bar-qs-section dynamic-bar-qs-bg-apps');
     bgApps.setVisible(false);
@@ -68,12 +68,14 @@ export function buildQsLayout() {
 
     const refresh = () => {
         sliders.refresh?.();
+        toggles.refresh?.();
         try {
             column.queue_relayout?.();
         } catch (e) {}
     };
 
     const destroy = () => {
+        toggles.destroy?.();
         sliders.destroy?.();
         nav.destroy?.();
     };

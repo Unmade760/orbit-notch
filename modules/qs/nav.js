@@ -5,6 +5,9 @@ import St from 'gi://St';
  * In-panel stack navigation for QS (root ↔ named subpages).
  * Does not use Shell PopupMenu overlays.
  *
+ * Convention: choosing an option on a subpage should call `showRoot()`
+ * so the subpage closes immediately (same as stock QS menus).
+ *
  * @returns {{
  *   actor: St.Widget,
  *   rootHost: St.Widget,

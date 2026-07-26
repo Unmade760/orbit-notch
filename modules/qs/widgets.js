@@ -253,13 +253,15 @@ export function createPillToggle(opts) {
 }
 
 /**
- * Single-click toggle row (no split / no subpage).
+ * Single-click toggle (no split / no subpage).
  * @param {{
  *   title: string,
  *   iconName?: string,
  *   subtitle?: string,
  *   onClicked?: Function,
+ *   variant?: 'row'|'tile',
  * }} opts
+ * `tile` matches stock QS QuickToggle: icon above label, for 2-col grids.
  */
 export function createSimpleToggle(opts) {
     const {
@@ -267,26 +269,35 @@ export function createSimpleToggle(opts) {
         iconName = 'emblem-system-symbolic',
         subtitle = '',
         onClicked = null,
+        variant = 'row',
     } = opts;
 
+    const isTile = variant === 'tile';
     const btn = new St.Button({
-        style_class: 'dynamic-bar-qs-toggle',
+        style_class: isTile
+            ? 'dynamic-bar-qs-toggle dynamic-bar-qs-toggle-tile'
+            : 'dynamic-bar-qs-toggle',
         reactive: true,
         can_focus: true,
         track_hover: true,
         button_mask: St.ButtonMask.ONE,
         x_expand: true,
         x_align: Clutter.ActorAlign.FILL,
+        visible: true,
     });
     const inner = new St.BoxLayout({
-        style_class: 'dynamic-bar-qs-toggle-inner',
+        style_class: isTile
+            ? 'dynamic-bar-qs-toggle-inner dynamic-bar-qs-toggle-inner-tile'
+            : 'dynamic-bar-qs-toggle-inner',
+        vertical: isTile,
         x_expand: true,
-        y_align: Clutter.ActorAlign.CENTER,
+        y_align: isTile ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER,
     });
     const icon = new St.Icon({
         style_class: 'dynamic-bar-qs-icon',
         icon_name: iconName,
-        icon_size: 18,
+        icon_size: isTile ? 20 : 18,
+        x_align: isTile ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER,
     });
     const titleLabel = new St.Label({
         style_class: 'dynamic-bar-qs-toggle-label',
@@ -298,10 +309,16 @@ export function createSimpleToggle(opts) {
         style_class: 'dynamic-bar-qs-toggle-state',
         text: subtitle,
         y_align: Clutter.ActorAlign.CENTER,
+        visible: !isTile && !!subtitle,
     });
     inner.add_child(icon);
-    inner.add_child(titleLabel);
-    inner.add_child(stateLabel);
+    if (isTile) {
+        // Title under icon — stock QuickToggle layout.
+        inner.add_child(titleLabel);
+    } else {
+        inner.add_child(titleLabel);
+        inner.add_child(stateLabel);
+    }
     btn.set_child(inner);
 
     if (typeof onClicked === 'function') {
@@ -324,6 +341,8 @@ export function createSimpleToggle(opts) {
         },
         setSubtitle: (text) => {
             stateLabel.text = text || '';
+            if (!isTile)
+                stateLabel.visible = !!(text && text.length);
         },
         setIconName: (name) => {
             if (name)
