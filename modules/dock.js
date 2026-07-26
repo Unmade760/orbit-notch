@@ -559,16 +559,23 @@ export class Dock {
             y_align: Clutter.ActorAlign.CENTER,
         });
 
-        // Workspace pills are mounted by the notch (closed pill / header), not
-        // under _box, so they show in the island without a separate bar host.
-        // Apps stay in _box for the future main-bar strip.
-        this._workspacesBox = new St.BoxLayout({
+        // Outer capsule (hover bg + hit target). Inner strip holds the dots.
+        this._workspacesShell = new St.Bin({
             style_class: 'dynamic-bar-workspaces',
             reactive: true,
             track_hover: true,
             x_expand: false,
             y_align: Clutter.ActorAlign.CENTER,
+            x_align: Clutter.ActorAlign.CENTER,
         });
+        this._workspacesBox = new St.BoxLayout({
+            style_class: 'dynamic-bar-workspaces-inner',
+            reactive: true,
+            track_hover: true,
+            x_expand: false,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._workspacesShell.set_child(this._workspacesBox);
         this._appsBox = new St.BoxLayout({
             style_class: 'dynamic-bar-dock-apps',
             reactive: true,
@@ -578,7 +585,7 @@ export class Dock {
         });
         this._box.add_child(this._appsBox);
 
-        this._scrollId = this._workspacesBox.connect('scroll-event',
+        this._scrollId = this._workspacesShell.connect('scroll-event',
             (_actor, event) => Main.wm.handleWorkspaceScroll(event));
 
         this._workspaceManager = global.workspace_manager;
@@ -610,9 +617,9 @@ export class Dock {
         return this._box;
     }
 
-    /** Workspace pills — notch mounts this into the closed pill / open header. */
+    /** Workspace capsule — notch mounts this into the closed pill / open header. */
     getWorkspacesActor() {
-        return this._workspacesBox;
+        return this._workspacesShell;
     }
 
     /** @deprecated use _redisplayApps — kept for any external callers */
@@ -718,8 +725,8 @@ export class Dock {
             this._workspaceManager.disconnect(this._activeWorkspaceId);
             this._activeWorkspaceId = 0;
         }
-        if (this._scrollId && this._workspacesBox) {
-            this._workspacesBox.disconnect(this._scrollId);
+        if (this._scrollId && this._workspacesShell) {
+            this._workspacesShell.disconnect(this._scrollId);
             this._scrollId = 0;
         }
 
@@ -736,7 +743,14 @@ export class Dock {
             this._installedId = 0;
         }
 
-        if (this._workspacesBox) {
+        if (this._workspacesShell) {
+            const parent = this._workspacesShell.get_parent();
+            if (parent)
+                parent.remove_child(this._workspacesShell);
+            this._workspacesShell.destroy();
+            this._workspacesShell = null;
+            this._workspacesBox = null;
+        } else if (this._workspacesBox) {
             const parent = this._workspacesBox.get_parent();
             if (parent)
                 parent.remove_child(this._workspacesBox);

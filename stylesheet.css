@@ -699,12 +699,22 @@
 }
 
 .dynamic-bar-workspaces {
-    spacing: 6px;
-    padding: 0 4px;
+    padding: 10px 18px;
+    border-radius: 99px;
+    background-color: transparent;
+    transition-duration: 140ms;
+}
+
+.dynamic-bar-workspaces:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.dynamic-bar-workspaces-inner {
+    spacing: 8px;
 }
 
 .dynamic-bar-ws-host {
-    padding: 0 2px;
+    padding: 0;
 }
 
 .dynamic-bar-workspace-dot {
@@ -713,17 +723,30 @@
     min-width: 8px;
     min-height: 8px;
     border-radius: 99px;
-    background-color: rgba(255, 255, 255, 0.35);
+    background-color: rgba(255, 255, 255, 0.40);
     padding: 0;
+    transition-duration: 120ms;
 }
 
 .dynamic-bar-workspace-dot:hover {
-    background-color: rgba(255, 255, 255, 0.55);
+    width: 12px;
+    height: 12px;
+    min-width: 12px;
+    min-height: 12px;
+    background-color: rgba(255, 255, 255, 0.90);
 }
 
 .dynamic-bar-workspace-dot.active {
     width: 18px;
     background-color: rgba(255, 255, 255, 0.92);
+}
+
+.dynamic-bar-workspace-dot.active:hover {
+    width: 22px;
+    height: 12px;
+    min-width: 22px;
+    min-height: 12px;
+    background-color: rgba(255, 255, 255, 1.0);
 }
 
 .dynamic-bar-dock-icon {

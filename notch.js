@@ -1047,15 +1047,44 @@ class DynamicBarNotch extends St.Widget {
         host.set_child(actor);
     }
 
-    /** Collapsed-state hover over workspace pills must not expand the island. */
+    /** Collapsed-state hover over workspace capsule must not expand the island. */
     _hoveringWorkspacesCollapsed() {
-        return !this._open && !!this._workspacesActor?.hover;
+        if (this._open)
+            return false;
+        return this._isPointerOverWorkspaces();
+    }
+
+    _isPointerOverWorkspaces() {
+        const actor = this._workspacesActor;
+        if (!actor?.mapped)
+            return false;
+        try {
+            const [x, y] = global.get_pointer();
+            const [ax, ay] = actor.get_transformed_position();
+            const [aw, ah] = actor.get_transformed_size();
+            return x >= ax && x <= ax + aw && y >= ay && y <= ay + ah;
+        } catch (e) {
+            return !!actor.hover;
+        }
     }
 
     _watchWorkspacesHover() {
         const actor = this._workspacesActor;
-        if (!actor || this._wsHoverId)
+        if (!actor || this._wsEnterId)
             return;
+
+        this._wsEnterId = actor.connect('enter-event', () => {
+            this._onWorkspacesHover();
+            return Clutter.EVENT_PROPAGATE;
+        });
+        this._wsLeaveId = actor.connect('leave-event', (_a, event) => {
+            // Ignore leave when the pointer moves into a child (a workspace dot).
+            const related = event.get_related?.() ?? null;
+            if (related && actor.contains(related))
+                return Clutter.EVENT_PROPAGATE;
+            this._onWorkspacesHover();
+            return Clutter.EVENT_PROPAGATE;
+        });
         this._wsHoverId = actor.connect('notify::hover', () => this._onWorkspacesHover());
     }
 
@@ -1883,9 +1912,14 @@ class DynamicBarNotch extends St.Widget {
         this._clearPeekTimer();
         this._clearHideTimer();
         if (this._autohideId) { this._settings.disconnect(this._autohideId); this._autohideId = 0; }
-        if (this._wsHoverId && this._workspacesActor) {
-            try { this._workspacesActor.disconnect(this._wsHoverId); } catch (e) {}
-            this._wsHoverId = 0;
+        if (this._workspacesActor) {
+            for (const key of ['_wsHoverId', '_wsEnterId', '_wsLeaveId']) {
+                const id = this[key];
+                if (id) {
+                    try { this._workspacesActor.disconnect(id); } catch (e) {}
+                    this[key] = 0;
+                }
+            }
         }
         for (const id of this._transientTimeouts) GLib.Source.remove(id);
         this._transientTimeouts.clear();
