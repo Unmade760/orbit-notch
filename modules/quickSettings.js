@@ -1,5 +1,5 @@
 import Clutter from 'gi://Clutter';
-import Cvc from 'gi://Cvc';
+import Gvc from 'gi://Gvc';
 import NM from 'gi://NM';
 import St from 'gi://St';
 import UPowerGlib from 'gi://UPowerGlib';
@@ -13,7 +13,7 @@ const VOLUME_ICONS = [
 
 /**
  * Custom Quick Settings panel for the expanded Dynamic Bar.
- * Binds Volume (Cvc), Wi-Fi (NM), and Battery (UPower) — no panel reparenting.
+ * Binds Volume (Gvc), Wi-Fi (NM), and Battery (UPower) — no panel reparenting.
  * @returns {{ actor: St.Widget, refresh: Function, destroy: Function }}
  */
 export function buildQuickSettingsBody() {
@@ -48,7 +48,7 @@ export function buildQuickSettingsBody() {
         return id;
     };
 
-    // ── Volume (Cvc.MixerControl) ─────────────────────────────────────
+    // ── Volume (Gvc.MixerControl) ─────────────────────────────────────
     const volRow = new St.BoxLayout({
         style_class: 'dynamic-bar-qs-row',
         x_expand: true,
@@ -169,17 +169,17 @@ export function buildQuickSettingsBody() {
     const onMixerState = () => {
         if (!mixer)
             return;
-        if (mixer.get_state() === Cvc.MixerControlState.READY)
+        if (mixer.get_state() === Gvc.MixerControlState.READY)
             bindSink(mixer.get_default_sink());
         else
             bindSink(null);
     };
 
     try {
-        mixer = new Cvc.MixerControl({ name: 'dynamic-bar-volume' });
+        mixer = new Gvc.MixerControl({ name: 'dynamic-bar-volume' });
         track(mixer, mixer.connect('state-changed', () => onMixerState()));
         track(mixer, mixer.connect('default-sink-changed', () => {
-            if (mixer.get_state() === Cvc.MixerControlState.READY)
+            if (mixer.get_state() === Gvc.MixerControlState.READY)
                 bindSink(mixer.get_default_sink());
         }));
         mixer.open();
