@@ -18,6 +18,35 @@ const TEXT_MIMES = [
     'STRING',
 ];
 
+const DBUS_NAME = 'org.gnome.Shell.Extensions.DynamicBar.Clipboard';
+const DBUS_PATH = '/org/gnome/Shell/Extensions/DynamicBar/Clipboard';
+const DBUS_IFACE = `
+<node>
+  <interface name="org.gnome.Shell.Extensions.DynamicBar.Clipboard">
+    <method name="PushText">
+      <arg type="s" direction="in" name="text"/>
+    </method>
+    <method name="PushUris">
+      <arg type="as" direction="in" name="uris"/>
+    </method>
+    <method name="ListJson">
+      <arg type="s" direction="out" name="json"/>
+    </method>
+    <method name="Restore">
+      <arg type="s" direction="in" name="id"/>
+      <arg type="b" direction="out" name="ok"/>
+    </method>
+    <method name="GetClipboardText">
+      <arg type="s" direction="out" name="text"/>
+    </method>
+    <method name="GetMimetypes">
+      <arg type="as" direction="out" name="mimes"/>
+    </method>
+    <method name="Clear"/>
+    <method name="Recapture"/>
+  </interface>
+</node>`;
+
 /**
  * Persistent clipboard history: watches Meta.Selection, stores up to 30
  * text / URI / image clips under ~/.cache/dynamic-bar/clipboard/.
@@ -36,6 +65,13 @@ export const DynamicBarClipboard = GObject.registerClass({
         this._restoreIdleId = 0;
         this._captureGen = 0;
         this._debounceId = 0;
+        this._captureInProgress = false;
+        this._pendingCapture = false;
+        this._emptyMimeRetries = 0;
+        this._dbusId = 0;
+        this._dbusImpl = null;
+        /** @type {string|null} payload key to ignore once after restore */
+        this._ignorePayload = null;
     }
 
     start() {
@@ -43,12 +79,14 @@ export const DynamicBarClipboard = GObject.registerClass({
         GLib.mkdir_with_parents(CACHE_DIR, 0o755);
         this._load();
         this._connectSelection();
+        this._exportDBus();
     }
 
     stop() {
         this._stopped = true;
         this._captureGen++;
         this._restoring = false;
+        this._ignorePayload = null;
         if (this._debounceId) {
             GLib.Source.remove(this._debounceId);
             this._debounceId = 0;
@@ -57,7 +95,111 @@ export const DynamicBarClipboard = GObject.registerClass({
             GLib.Source.remove(this._restoreIdleId);
             this._restoreIdleId = 0;
         }
+        this._unexportDBus();
         this._disconnectSelection();
+    }
+
+    _exportDBus() {
+        this._unexportDBus();
+        try {
+            this._dbusImpl = Gio.DBusExportedObject.wrapJSObject(DBUS_IFACE, this);
+            this._dbusImpl.export(Gio.DBus.session, DBUS_PATH);
+            this._dbusId = Gio.bus_own_name_on_connection(
+                Gio.DBus.session,
+                DBUS_NAME,
+                Gio.BusNameOwnerFlags.NONE,
+                null,
+                null,
+            );
+        } catch (e) {
+            console.error(`dynamic-bar clipboard: D-Bus export failed: ${e}`);
+            this._dbusImpl = null;
+            this._dbusId = 0;
+        }
+    }
+
+    _unexportDBus() {
+        if (this._dbusImpl) {
+            try {
+                this._dbusImpl.unexport();
+            } catch (e) {}
+            this._dbusImpl = null;
+        }
+        if (this._dbusId) {
+            try {
+                Gio.bus_unown_name(this._dbusId);
+            } catch (e) {}
+            this._dbusId = 0;
+        }
+    }
+
+    /** D-Bus: set clipboard text (exercises capture path). */
+    PushText(text) {
+        const clip = St.Clipboard.get_default();
+        clip.set_text(St.ClipboardType.CLIPBOARD, text || '');
+    }
+
+    /** D-Bus: set clipboard URI list (exercises file-copy capture). */
+    PushUris(uris) {
+        const list = Array.from(uris || []);
+        const payload = `${list.join('\r\n')}\r\n`;
+        St.Clipboard.get_default().set_content(
+            St.ClipboardType.CLIPBOARD,
+            'text/uri-list',
+            new GLib.Bytes(new TextEncoder().encode(payload)),
+        );
+    }
+
+    /** D-Bus: history as JSON. */
+    ListJson() {
+        return JSON.stringify(this._items);
+    }
+
+    /** D-Bus: restore history item by id. */
+    Restore(id) {
+        const item = this._items.find(i => i.id === id);
+        return this.restore(item);
+    }
+
+    /**
+     * D-Bus: read current CLIPBOARD text (nested main loop).
+     * @returns {string}
+     */
+    GetClipboardText() {
+        let result = '';
+        const loop = new GLib.MainLoop(null, false);
+        St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (_c, text) => {
+            result = text || '';
+            loop.quit();
+        });
+        // Bound wait so a hung clipboard cannot stall the shell forever.
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
+            if (loop.is_running())
+                loop.quit();
+            return GLib.SOURCE_REMOVE;
+        });
+        loop.run();
+        return result;
+    }
+
+    /** D-Bus: current CLIPBOARD mimetypes. */
+    GetMimetypes() {
+        try {
+            return Array.from(
+                St.Clipboard.get_default().get_mimetypes(St.ClipboardType.CLIPBOARD) || []);
+        } catch (e) {
+            return [];
+        }
+    }
+
+    /** D-Bus: clear history (same as UI Clear History). */
+    Clear() {
+        this.clear();
+    }
+
+    /** D-Bus: force a capture from the current clipboard (debug/test). */
+    Recapture() {
+        this._scheduleCapture();
     }
 
     items() {
@@ -85,8 +227,8 @@ export const DynamicBarClipboard = GObject.registerClass({
                 // Mutter enum is SELECTION_CLIPBOARD (not CLIPBOARD).
                 if (type !== Meta.SelectionType.SELECTION_CLIPBOARD)
                     return;
-                if (this._restoring)
-                    return;
+                // Always schedule capture; restore uses payload ignore, not a
+                // blanket time window (so a quick follow-up copy is kept).
                 this._scheduleCapture();
             });
     }
@@ -110,12 +252,126 @@ export const DynamicBarClipboard = GObject.registerClass({
             GLib.Source.remove(this._debounceId);
             this._debounceId = 0;
         }
-        this._debounceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
+        this._pendingCapture = true;
+        this._debounceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
             this._debounceId = 0;
             if (!this._stopped)
-                this._onOwnerChanged();
+                this._runCapture();
             return GLib.SOURCE_REMOVE;
         });
+    }
+
+    _runCapture() {
+        if (this._captureInProgress) {
+            this._pendingCapture = true;
+            return;
+        }
+        this._pendingCapture = false;
+        this._captureInProgress = true;
+        const clip = St.Clipboard.get_default();
+        let mimes = [];
+        try {
+            mimes = Array.from(clip.get_mimetypes(St.ClipboardType.CLIPBOARD) || []);
+        } catch (e) {
+            this._finishCapture();
+            return;
+        }
+        if (!mimes.length) {
+            // Owner announced but mimes not ready yet — retry a few times, then give up.
+            if (this._emptyMimeRetries < 3) {
+                this._emptyMimeRetries++;
+                GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120, () => {
+                    this._captureInProgress = false;
+                    if (!this._stopped)
+                        this._runCapture();
+                    return GLib.SOURCE_REMOVE;
+                });
+                return;
+            }
+            this._emptyMimeRetries = 0;
+            this._finishCapture();
+            return;
+        }
+        this._emptyMimeRetries = 0;
+
+        const has = mime => mimes.includes(mime);
+        const done = () => this._finishCapture();
+
+        if (has('image/png')) {
+            clip.get_content(St.ClipboardType.CLIPBOARD, 'image/png', (_c, bytes) => {
+                try {
+                    if (this._stopped)
+                        return;
+                    const data = bytes?.get_data?.();
+                    if (data && data.length)
+                        this._addImageBytes(bytes);
+                } finally {
+                    done();
+                }
+            });
+            return;
+        }
+
+        if (has('text/uri-list')) {
+            clip.get_content(St.ClipboardType.CLIPBOARD, 'text/uri-list', (_c, bytes) => {
+                try {
+                    if (this._stopped)
+                        return;
+                    const data = bytes?.get_data?.();
+                    if (!data || !data.length)
+                        return;
+                    const uris = this._parseUriList(new TextDecoder().decode(data));
+                    if (uris.length)
+                        this._addUriItem(uris);
+                } finally {
+                    done();
+                }
+            });
+            return;
+        }
+
+        const textMime = TEXT_MIMES.find(m => has(m));
+        if (textMime) {
+            clip.get_content(St.ClipboardType.CLIPBOARD, textMime, (_c, bytes) => {
+                try {
+                    if (this._stopped)
+                        return;
+                    const data = bytes?.get_data?.();
+                    if (!data || !data.length)
+                        return;
+                    let text = new TextDecoder().decode(data);
+                    if (text.endsWith('\0'))
+                        text = text.slice(0, -1);
+                    if (text.length)
+                        this._addTextItem(text);
+                } finally {
+                    done();
+                }
+            });
+            return;
+        }
+
+        if (mimes.some(m => m.startsWith('text/'))) {
+            clip.get_text(St.ClipboardType.CLIPBOARD, (_c, text) => {
+                try {
+                    if (this._stopped)
+                        return;
+                    if (text && text.length)
+                        this._addTextItem(text);
+                } finally {
+                    done();
+                }
+            });
+            return;
+        }
+
+        done();
+    }
+
+    _finishCapture() {
+        this._captureInProgress = false;
+        if (this._pendingCapture && !this._stopped)
+            this._scheduleCapture();
     }
 
     _load() {
@@ -240,77 +496,6 @@ export const DynamicBarClipboard = GObject.registerClass({
         return name;
     }
 
-    _onOwnerChanged() {
-        const clip = St.Clipboard.get_default();
-        let mimes = [];
-        try {
-            mimes = clip.get_mimetypes(St.ClipboardType.CLIPBOARD) || [];
-        } catch (e) {
-            return;
-        }
-        // GJS may hand back a GList-like; normalize for .includes.
-        mimes = Array.from(mimes);
-        if (!mimes.length)
-            return;
-
-        const gen = ++this._captureGen;
-        const has = mime => mimes.includes(mime);
-
-        if (has('image/png')) {
-            clip.get_content(St.ClipboardType.CLIPBOARD, 'image/png', (_c, bytes) => {
-                if (this._stopped || gen !== this._captureGen)
-                    return;
-                const data = bytes?.get_data?.();
-                if (!data || !data.length)
-                    return;
-                this._addImageBytes(bytes);
-            });
-            return;
-        }
-
-        if (has('text/uri-list')) {
-            clip.get_content(St.ClipboardType.CLIPBOARD, 'text/uri-list', (_c, bytes) => {
-                if (this._stopped || gen !== this._captureGen)
-                    return;
-                const data = bytes?.get_data?.();
-                if (!data || !data.length)
-                    return;
-                const uris = this._parseUriList(new TextDecoder().decode(data));
-                if (uris.length)
-                    this._addUriItem(uris);
-            });
-            return;
-        }
-
-        const textMime = TEXT_MIMES.find(m => has(m));
-        if (textMime) {
-            clip.get_content(St.ClipboardType.CLIPBOARD, textMime, (_c, bytes) => {
-                if (this._stopped || gen !== this._captureGen)
-                    return;
-                const data = bytes?.get_data?.();
-                if (!data || !data.length)
-                    return;
-                // Some X11/XWayland sources append a trailing NUL.
-                let text = new TextDecoder().decode(data);
-                if (text.endsWith('\0'))
-                    text = text.slice(0, -1);
-                if (text.length)
-                    this._addTextItem(text);
-            });
-            return;
-        }
-
-        // St.Clipboard text helper as last resort (UTF-8 only).
-        if (mimes.some(m => m.startsWith('text/'))) {
-            clip.get_text(St.ClipboardType.CLIPBOARD, (_c, text) => {
-                if (this._stopped || gen !== this._captureGen)
-                    return;
-                if (text && text.length)
-                    this._addTextItem(text);
-            });
-        }
-    }
-
     _parseUriList(raw) {
         const out = [];
         for (const line of String(raw).split(/\r?\n/)) {
@@ -326,18 +511,29 @@ export const DynamicBarClipboard = GObject.registerClass({
         const top = this._items[0];
         if (!top || top.type !== item.type)
             return false;
+        return this._payloadKey(top) === this._payloadKey(item);
+    }
+
+    _payloadKey(item) {
+        if (!item)
+            return '';
         if (item.type === 'text')
-            return top.text === item.text;
+            return `text:${item.text || ''}`;
         if (item.type === 'uri')
-            return JSON.stringify(top.uris) === JSON.stringify(item.uris);
+            return `uri:${JSON.stringify(item.uris || [])}`;
         if (item.type === 'image')
-            return top.imagePath === item.imagePath;
-        return false;
+            return `image:${item.imagePath || ''}`;
+        return `${item.type}:${item.id || ''}`;
     }
 
     _pushItem(item) {
         if (this._stopped)
             return;
+        const key = this._payloadKey(item);
+        if (this._ignorePayload && key === this._ignorePayload) {
+            this._ignorePayload = null;
+            return;
+        }
         if (this._sameAsNewest(item))
             return;
         this._items.unshift(item);
@@ -386,7 +582,6 @@ export const DynamicBarClipboard = GObject.registerClass({
         const stamp = GLib.DateTime.new_now_local().format('%Y%m%d-%H%M%S');
         const name = `clip_${stamp}_${this._seq}.png`;
         const path = GLib.build_filenamev([CACHE_DIR, name]);
-        const gen = this._captureGen;
         Gio.File.new_for_path(path).replace_contents_bytes_async(
             bytes, null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null,
             (file, res) => {
@@ -395,7 +590,7 @@ export const DynamicBarClipboard = GObject.registerClass({
                 } catch (e) {
                     return;
                 }
-                if (this._stopped || gen !== this._captureGen) {
+                if (this._stopped) {
                     this._deleteFile(path);
                     return;
                 }
@@ -418,16 +613,19 @@ export const DynamicBarClipboard = GObject.registerClass({
         if (!item || this._stopped)
             return false;
 
-        // Stay in restoring mode longer than the capture debounce so our own
-        // set_* does not get re-ingested as a new history entry.
+        // Ignore the echo of this restore when owner-changed fires; do not
+        // block unrelated copies that happen immediately afterward.
+        this._ignorePayload = this._payloadKey(item);
         this._restoring = true;
         if (this._restoreIdleId) {
             GLib.Source.remove(this._restoreIdleId);
             this._restoreIdleId = 0;
         }
-        this._restoreIdleId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 350, () => {
+        this._restoreIdleId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
             this._restoreIdleId = 0;
             this._restoring = false;
+            // Drop ignore if owner-changed never echoed (e.g. same content).
+            this._ignorePayload = null;
             return GLib.SOURCE_REMOVE;
         });
 
@@ -435,7 +633,6 @@ export const DynamicBarClipboard = GObject.registerClass({
         try {
             if (item.type === 'text') {
                 const text = item.text || '';
-                // Match clipboard-history extensions: write CLIPBOARD + PRIMARY.
                 clip.set_text(St.ClipboardType.CLIPBOARD, text);
                 clip.set_text(St.ClipboardType.PRIMARY, text);
                 return true;
@@ -443,7 +640,6 @@ export const DynamicBarClipboard = GObject.registerClass({
             if (item.type === 'uri') {
                 const uris = item.uris || [];
                 const payload = `${uris.join('\r\n')}\r\n`;
-                // Single set_content — each call replaces the selection owner.
                 clip.set_content(St.ClipboardType.CLIPBOARD, 'text/uri-list',
                     new GLib.Bytes(new TextEncoder().encode(payload)));
                 return true;
@@ -457,6 +653,7 @@ export const DynamicBarClipboard = GObject.registerClass({
         } catch (e) {
             console.error(`dynamic-bar clipboard restore failed: ${e}`);
             this._restoring = false;
+            this._ignorePayload = null;
             if (this._restoreIdleId) {
                 GLib.Source.remove(this._restoreIdleId);
                 this._restoreIdleId = 0;
@@ -596,11 +793,20 @@ export function buildClipboardBody(clipboard) {
 
         row.set_child(inner);
 
+        let activating = false;
         const activate = () => {
+            if (activating)
+                return;
+            activating = true;
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
+                activating = false;
+                return GLib.SOURCE_REMOVE;
+            });
+
             const ok = clipboard.restore(item);
             if (!ok || !label.get_stage())
                 return;
-            const orig = label.text;
+            const orig = item.snippet || '';
             label.text = 'Copied';
             label.add_style_class_name('dynamic-bar-clipboard-copied');
             GLib.timeout_add(GLib.PRIORITY_DEFAULT, 900, () => {
@@ -614,8 +820,8 @@ export function buildClipboardBody(clipboard) {
             });
         };
 
-        // button-press is more reliable than clicked when nested labels/icons
-        // are present; keep clicked as a fallback for keyboard activation.
+        // Prefer button-press so nested labels/icons cannot swallow the click;
+        // keep clicked for keyboard activation.
         row.connect('button-press-event', (_a, event) => {
             if (event.get_button() !== Clutter.BUTTON_PRIMARY)
                 return Clutter.EVENT_PROPAGATE;
