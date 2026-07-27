@@ -56,6 +56,7 @@ class DynamicBarNotch extends St.Widget {
         this._trayActor = trayActor || null;
         this._workspacesActor = workspacesActor || null;
         this._transientTimeouts = new Set();
+        this._destroyed = false;
         this._monitor = null;
         this._open = false;
         this._hidden = false;
@@ -174,6 +175,10 @@ class DynamicBarNotch extends St.Widget {
         this._watchWorkspacesHover();
 
         this._tickId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
+            if (this._destroyed) {
+                this._tickId = 0;
+                return GLib.SOURCE_REMOVE;
+            }
             this._tick();
             return GLib.SOURCE_CONTINUE;
         });
@@ -418,6 +423,10 @@ class DynamicBarNotch extends St.Widget {
     _startGradient() {
         if (this._gradTimer || !this._settings.get_boolean('enable-gradient')) return;
         this._gradTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 33, () => {
+            if (this._destroyed) {
+                this._gradTimer = 0;
+                return GLib.SOURCE_REMOVE;
+            }
             this._gradPhase += 0.010;
             this._gradient.queue_repaint();
             return GLib.SOURCE_CONTINUE;
@@ -425,7 +434,10 @@ class DynamicBarNotch extends St.Widget {
     }
 
     _stopGradient() {
-        if (this._gradTimer) { GLib.Source.remove(this._gradTimer); this._gradTimer = 0; }
+        if (this._gradTimer) {
+            GLib.Source.remove(this._gradTimer);
+            this._gradTimer = 0;
+        }
     }
 
     _buildClosedLayer() {
@@ -1179,6 +1191,8 @@ class DynamicBarNotch extends St.Widget {
             this._onWorkspacesHover();
             // Also defer once so hit-tests settle if leave fires at the edge.
             GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                if (this._destroyed)
+                    return GLib.SOURCE_REMOVE;
                 this._syncWorkspacesHoverStyle();
                 this._onWorkspacesHover();
                 return GLib.SOURCE_REMOVE;
@@ -1480,7 +1494,16 @@ class DynamicBarNotch extends St.Widget {
     }
 
     _clearPeekTimer() {
-        if (this._peekTimer) { GLib.Source.remove(this._peekTimer); this._peekTimer = 0; }
+        if (this._peekTimer) {
+            GLib.Source.remove(this._peekTimer);
+            this._peekTimer = 0;
+        }
+    }
+
+    _removeSource(id) {
+        if (id)
+            GLib.Source.remove(id);
+        return 0;
     }
 
     _openPrefs() {
@@ -1488,8 +1511,10 @@ class DynamicBarNotch extends St.Widget {
     }
 
     _addTimeout(ms, fn) {
-        const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+        let id = 0;
+        id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
             this._transientTimeouts.delete(id);
+            id = 0;
             fn();
             return GLib.SOURCE_REMOVE;
         });
@@ -1597,7 +1622,10 @@ class DynamicBarNotch extends St.Widget {
     }
 
     _clearHideTimer() {
-        if (this._hideTimer) { GLib.Source.remove(this._hideTimer); this._hideTimer = 0; }
+        if (this._hideTimer) {
+            GLib.Source.remove(this._hideTimer);
+            this._hideTimer = 0;
+        }
     }
 
     _animateGeom(toW, toH, spring, onDone) {
@@ -1727,7 +1755,10 @@ class DynamicBarNotch extends St.Widget {
     }
 
     _clearOpenTimer() {
-        if (this._openTimer) { GLib.Source.remove(this._openTimer); this._openTimer = 0; }
+        if (this._openTimer) {
+            GLib.Source.remove(this._openTimer);
+            this._openTimer = 0;
+        }
     }
 
     _showHint() {
@@ -1780,7 +1811,10 @@ class DynamicBarNotch extends St.Widget {
     }
 
     _clearCloseTimer() {
-        if (this._closeTimer) { GLib.Source.remove(this._closeTimer); this._closeTimer = 0; }
+        if (this._closeTimer) {
+            GLib.Source.remove(this._closeTimer);
+            this._closeTimer = 0;
+        }
     }
 
     _onScrub(actor, event) {
@@ -1923,6 +1957,10 @@ class DynamicBarNotch extends St.Widget {
         if (want && !this._lyricsTimer) {
             if (this._lyricsWidget) this._lyricsWidget.setPaused(false);
             this._lyricsTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
+                if (this._destroyed) {
+                    this._lyricsTimer = 0;
+                    return GLib.SOURCE_REMOVE;
+                }
                 const s = this._media.getState();
                 if (this._lyricsWidget && s.hasPlayer)
                     this._lyricsWidget.updatePosition(Math.round(s.positionUs / 1000));
@@ -2007,22 +2045,61 @@ class DynamicBarNotch extends St.Widget {
         return `${m}:${sec < 10 ? '0' : ''}${sec}`;
     }
 
+    /**
+     * Unparent tray / workspaces actors owned by TopbarItems / Dock.
+     * Call before those modules destroy their actors so disable() never
+     * touches an already-disposed St.BoxLayout.
+     */
+    releaseSharedActors() {
+        this._releaseWorkspacesActor();
+        this._releaseTrayActor();
+    }
+
+    _releaseTrayActor() {
+        const actor = this._trayActor;
+        this._trayActor = null;
+        if (!actor)
+            return;
+        try {
+            const parent = actor.get_parent();
+            if (parent)
+                parent.remove_child(actor);
+        } catch (e) {
+            // Actor may already have been destroyed by its owner.
+        }
+    }
+
+    _releaseWorkspacesActor() {
+        const actor = this._workspacesActor;
+        if (actor) {
+            for (const key of ['_wsHoverId', '_wsEnterId', '_wsLeaveId']) {
+                const id = this[key];
+                if (id) {
+                    try { actor.disconnect(id); } catch (e) {}
+                    this[key] = 0;
+                }
+            }
+        }
+        this._workspacesActor = null;
+        if (!actor)
+            return;
+        try {
+            const parent = actor.get_parent();
+            if (parent)
+                parent.remove_child(actor);
+        } catch (e) {
+            // Actor may already have been destroyed by Dock.
+        }
+    }
+
     _onDestroy() {
+        this._destroyed = true;
         this._anim.stop();
         this._clearCloseTimer();
         this._clearOpenTimer();
         this._clearPeekTimer();
         this._clearHideTimer();
         if (this._autohideId) { this._settings.disconnect(this._autohideId); this._autohideId = 0; }
-        if (this._workspacesActor) {
-            for (const key of ['_wsHoverId', '_wsEnterId', '_wsLeaveId']) {
-                const id = this[key];
-                if (id) {
-                    try { this._workspacesActor.disconnect(id); } catch (e) {}
-                    this[key] = 0;
-                }
-            }
-        }
         if (this._closedWsScrollId && this._closedWsHost) {
             try { this._closedWsHost.disconnect(this._closedWsScrollId); } catch (e) {}
             this._closedWsScrollId = 0;
@@ -2031,7 +2108,10 @@ class DynamicBarNotch extends St.Widget {
             try { this.disconnect(this._barWsScrollId); } catch (e) {}
             this._barWsScrollId = 0;
         }
-        for (const id of this._transientTimeouts) GLib.Source.remove(id);
+        for (const id of this._transientTimeouts) {
+            if (id)
+                GLib.Source.remove(id);
+        }
         this._transientTimeouts.clear();
         this._stopDotPulse();
         this._stopGradient();
@@ -2054,35 +2134,24 @@ class DynamicBarNotch extends St.Widget {
         if (this._lyricsSettingId) { this._settings.disconnect(this._lyricsSettingId); this._lyricsSettingId = 0; }
         if (this._themeIds) { for (const id of this._themeIds) this._settings.disconnect(id); this._themeIds = null; }
         this._lyricsToken++;
-        if (this._lyricsTimer) { GLib.Source.remove(this._lyricsTimer); this._lyricsTimer = 0; }
+        if (this._lyricsTimer) {
+            GLib.Source.remove(this._lyricsTimer);
+            this._lyricsTimer = 0;
+        }
         if (this._lyricsClient) { this._lyricsClient.destroy(); this._lyricsClient = null; }
         this._vkbd = null;
-        if (this._tickId) { GLib.Source.remove(this._tickId); this._tickId = 0; }
+        if (this._tickId) {
+            GLib.Source.remove(this._tickId);
+            this._tickId = 0;
+        }
         if (this._mediaId) { this._media.disconnect(this._mediaId); this._mediaId = 0; }
         if (this._calId) { this._calendar.disconnect(this._calId); this._calId = 0; }
         if (this._calendar) { this._calendar.stop(); this._calendar = null; }
         if (this._upower && this._battId) { this._upower.disconnect(this._battId); this._battId = 0; }
         this._upower = null;
 
-        // Release tray host without destroying it (TopbarItems owns lifecycle).
-        if (this._trayActor) {
-            try {
-                const parent = this._trayActor.get_parent();
-                if (parent)
-                    parent.remove_child(this._trayActor);
-            } catch (e) {}
-            this._trayActor = null;
-        }
-
-        // Release workspace pills without destroying them (Dock owns lifecycle).
-        if (this._workspacesActor) {
-            try {
-                const parent = this._workspacesActor.get_parent();
-                if (parent)
-                    parent.remove_child(this._workspacesActor);
-            } catch (e) {}
-            this._workspacesActor = null;
-        }
+        // Shared actors may already have been released in disable(); no-op then.
+        this.releaseSharedActors();
         this._closedWsHost = null;
         this._headerWsHost = null;
     }
