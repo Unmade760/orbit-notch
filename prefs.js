@@ -147,18 +147,21 @@ export default class DynamicBarPrefs extends ExtensionPreferences {
         position.add(this._spin(settings, 'edge-distance', 'Edge distance (px)', 0, 128, 1,
             'Gap between the monitor edge and the pill. Applies immediately.'));
         position.add(this._switch(settings, 'snap-to-edges', 'Snap to edges',
-            'On release, snap the pill flush to the nearest edge. Turn off to leave it free-floating where dropped.'));
+            'On release, magnetically snap flush when near an edge. Turn off to leave the pill free-floating.'));
+        position.add(this._spin(settings, 'snap-radius', 'Snap radius (px)', 0, 400, 10,
+            'How close the pill must be to an edge before it snaps. Outside this distance it stays where dropped.'));
         position.add(this._sideOrientationRow(settings));
+        position.add(this._cornerStyleRow(settings));
         page.add(position);
 
         const corners = new Adw.PreferencesGroup({
             title: 'Corners',
-            description: 'Corner rounding of the notch shape.',
+            description: 'Corner rounding of the notch shape. Use Edge corner style above for attached vs pill.',
         });
-        corners.add(this._spin(settings, 'radius-closed', 'Attached bottom radius (px)', 0, 24, 1,
-            'Bottom corners of the collapsed notch while attached to the edge.'));
-        corners.add(this._spin(settings, 'radius-pill', 'Floating pill radius (px)', 4, 200, 2,
-            'Corners of the collapsed pill while detached. Values at or above half the pill height give a full capsule.'));
+        corners.add(this._spin(settings, 'radius-closed', 'Attached inward radius (px)', 0, 24, 1,
+            'Rounded corners on the inward side when Edge corner style is Attached.'));
+        corners.add(this._spin(settings, 'radius-pill', 'Pill radius (px)', 4, 200, 2,
+            'Corners when Edge corner style is Pill. Values at or above half the pill height give a full capsule.'));
         corners.add(this._spin(settings, 'radius-open', 'Expanded radius (px)', 8, 48, 1,
             'Corners of the expanded notch.'));
         page.add(corners);
@@ -247,22 +250,46 @@ export default class DynamicBarPrefs extends ExtensionPreferences {
     }
 
     _sideOrientationRow(settings) {
-        const names = ['Vertical (rotate 90°)', 'Flat (horizontal)'];
-        const values = ['vertical', 'flat'];
+        const names = ['Flat (horizontal)', 'Vertical (rotate 90°)'];
+        const values = ['flat', 'vertical'];
         const row = new Adw.ComboRow({
             title: 'Left / right edge style',
-            subtitle: 'When snapped to a vertical screen edge.',
+            subtitle: 'Flat keeps a horizontal pill on side edges (recommended). Vertical rotates after settle.',
             model: Gtk.StringList.new(names),
         });
         const cur = settings.get_string('side-edge-orientation');
         row.selected = Math.max(0, values.indexOf(cur));
         row.connect('notify::selected', () => {
-            const v = values[row.selected] || 'vertical';
+            const v = values[row.selected] || 'flat';
             if (settings.get_string('side-edge-orientation') !== v)
                 settings.set_string('side-edge-orientation', v);
         });
         settings.connect('changed::side-edge-orientation', () => {
             const v = settings.get_string('side-edge-orientation');
+            const idx = Math.max(0, values.indexOf(v));
+            if (row.selected !== idx)
+                row.selected = idx;
+        });
+        return row;
+    }
+
+    _cornerStyleRow(settings) {
+        const names = ['Rounded pill', 'Attached (connected corners)'];
+        const values = ['pill', 'attached'];
+        const row = new Adw.ComboRow({
+            title: 'Edge corner style',
+            subtitle: 'Pill uses capsule corners. Attached squares the side against the screen edge.',
+            model: Gtk.StringList.new(names),
+        });
+        const cur = settings.get_string('edge-corner-style');
+        row.selected = Math.max(0, values.indexOf(cur));
+        row.connect('notify::selected', () => {
+            const v = values[row.selected] || 'pill';
+            if (settings.get_string('edge-corner-style') !== v)
+                settings.set_string('edge-corner-style', v);
+        });
+        settings.connect('changed::edge-corner-style', () => {
+            const v = settings.get_string('edge-corner-style');
             const idx = Math.max(0, values.indexOf(v));
             if (row.selected !== idx)
                 row.selected = idx;

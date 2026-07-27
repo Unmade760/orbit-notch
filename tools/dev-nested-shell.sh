@@ -131,5 +131,7 @@ dbus-run-session -- bash -c '
   gsettings get org.gnome.shell.extensions.dynamic-bar pill-y || true
   gsettings get org.gnome.shell.extensions.dynamic-bar snap-to-edges || true
   gsettings get org.gnome.shell.extensions.dynamic-bar side-edge-orientation || true
+  gsettings get org.gnome.shell.extensions.dynamic-bar snap-radius || true
+  gsettings get org.gnome.shell.extensions.dynamic-bar edge-corner-style || true
   wait $SHELL_PID
 '

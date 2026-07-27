@@ -105,9 +105,26 @@
         <choice value="vertical"/>
         <choice value="flat"/>
       </choices>
-      <default>'vertical'</default>
+      <default>'flat'</default>
       <summary>Left/right edge orientation</summary>
-      <description>When snapped to the left or right edge: 'vertical' rotates the collapsed pill 90° into a vertical capsule; 'flat' keeps the normal horizontal pill flush against the side.</description>
+      <description>When snapped to the left or right edge: 'flat' keeps the normal horizontal pill (default); 'vertical' rotates the collapsed pill 90° into a vertical capsule after it settles.</description>
+    </key>
+
+    <key name="snap-radius" type="i">
+      <default>120</default>
+      <range min="0" max="400"/>
+      <summary>Snap radius</summary>
+      <description>Maximum distance from a monitor edge (in pixels) at which releasing a drag will magnetically snap flush. Outside this radius the pill stays where dropped. 0 disables magnetic snap even when snap-to-edges is on.</description>
+    </key>
+
+    <key name="edge-corner-style" type="s">
+      <choices>
+        <choice value="attached"/>
+        <choice value="pill"/>
+      </choices>
+      <default>'pill'</default>
+      <summary>Edge corner style</summary>
+      <description>'pill' uses fully rounded capsule corners. 'attached' squares the corners on the snapped side (connected to the screen edge) and rounds the inward side.</description>
     </key>
 
     <key name="autohide" type="b">

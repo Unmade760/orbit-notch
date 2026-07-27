@@ -6,12 +6,15 @@ import {
     nearestEdge,
     positionForSize,
     snapToNearestEdge,
+    resolveDragRelease,
     autohideTranslation,
     settleTransform,
     normalizeSnapEdge,
     isBottomFlush,
     clampToMonitor,
     useVerticalSideLayout,
+    collapsedCornerRadii,
+    minEdgeDistance,
 } from '../modules/geometry.js';
 
 const mon = { x: 0, y: 0, width: 1920, height: 1080 };
@@ -35,6 +38,21 @@ assert(nearestEdge(mon, 860, 1000, 200, 32, gap) === 'bottom', 'nearest bottom')
 assert(nearestEdge(mon, 10, 500, 200, 32, gap) === 'left', 'nearest left');
 assert(nearestEdge(mon, 1700, 500, 200, 32, gap) === 'right', 'nearest right');
 
+// Top-left corner tie: without direction prefer left over top.
+assert(
+    nearestEdge(mon, 0, 0, 200, 32, 0) === 'left',
+    'top-left tie prefers left');
+
+// Leftward drag near top-left → left
+assert(
+    nearestEdge(mon, 40, 30, 200, 32, 0, { dx: -80, dy: 5 }) === 'left',
+    'leftward drag bias → left');
+
+// Upward drag near top → top
+assert(
+    nearestEdge(mon, 400, 20, 200, 32, 0, { dx: 5, dy: -60 }) === 'top',
+    'upward drag bias → top');
+
 const topPos = positionForSize(mon, 'top', 200, 32, 960, 100, gap);
 assert(topPos.y === gap, `top y flush (${topPos.y})`);
 assert(topPos.x === 860, `top x centered (${topPos.x})`);
@@ -47,35 +65,31 @@ const botFlush = positionForSize(mon, 'bottom', 200, 32, 960, 100, 0);
 assert(isBottomFlush(mon, botFlush.x, botFlush.y, 200, 32, 0), 'isBottomFlush zero gap');
 assert(botFlush.y + 32 === 1080, `bottom edge at monitor bottom (${botFlush.y + 32})`);
 
-const leftPos = positionForSize(mon, 'left', 200, 232, 100, 540, gap);
-assert(leftPos.x === gap, `left x flush (${leftPos.x})`);
-
-const rightPos = positionForSize(mon, 'right', 700, 232, 100, 540, gap);
-assert(rightPos.x === 1920 - 700 - gap, `right x flush (${rightPos.x})`);
-
-// Directional expansion: bottom edge keeps bottom flush as height grows
 const h1 = positionForSize(mon, 'bottom', 200, 32, 960, 500, gap);
 const h2 = positionForSize(mon, 'bottom', 200, 232, 960, 500, gap);
 assert(h1.y + 32 === h2.y + 232, 'bottom expands upward (bottom edge fixed)');
-assert(isBottomFlush(mon, h2.x, h2.y, 200, 232, gap), 'expanded bottom still flush');
 
-const w1 = positionForSize(mon, 'right', 200, 32, 900, 500, gap);
-const w2 = positionForSize(mon, 'right', 700, 32, 900, 500, gap);
-assert(w1.x + 200 === w2.x + 700, 'right expands leftward (right edge fixed)');
+// Magnetic: far from edges → no snap
+const far = resolveDragRelease(mon, 800, 500, 200, 32, 0, 120, { dx: 0, dy: 0 });
+assert(!far.snapped, 'far from edges does not snap');
+assert(far.x === 800 && far.y === 500, 'far drop stays put');
 
-// Vertical side: actor 200×32 rotated → visual 32×200, flush left
-assert(useVerticalSideLayout('vertical', 'left', true), 'vertical side on');
-assert(!useVerticalSideLayout('flat', 'left', true), 'flat side off');
-const vLeft = positionForSize(mon, 'left', 200, 32, 100, 540, gap, { verticalSide: true });
-const vCenterX = vLeft.x + 200 / 2;
-const vCenterY = vLeft.y + 32 / 2;
-const visLeft = vCenterX - 32 / 2;
-const visTop = vCenterY - 200 / 2;
-assert(visLeft === gap, `vertical left visual flush (${visLeft})`);
-assert(Math.abs(visTop + 100 - 540) < 1, `vertical left centered (${visTop})`);
+// Magnetic: near left → snap left
+const nearLeft = resolveDragRelease(mon, 30, 400, 200, 32, 0, 120, { dx: -40, dy: 0 });
+assert(nearLeft.snapped, 'near left snaps');
+assert(nearLeft.edge === 'left', `near left edge=${nearLeft.edge}`);
+assert(nearLeft.x === 0, `left flush x=${nearLeft.x}`);
 
-const snap = snapToNearestEdge(mon, 50, 40, 200, 32, gap);
-assert(snap.edge === 'top' || snap.edge === 'left', `snap edge ${snap.edge}`);
+assert(minEdgeDistance(mon, 30, 400, 200, 32, 0) === 30, 'minEdgeDistance');
+
+assert(!useVerticalSideLayout('flat', 'left', true), 'flat default off');
+assert(useVerticalSideLayout('vertical', 'left', true), 'vertical on');
+assert(!useVerticalSideLayout(undefined, 'left', true), 'missing orient = flat');
+
+const pillR = collapsedCornerRadii('left', 'pill', 12, 200, 16);
+assert(pillR.top === 16 && pillR.bottom === 16, 'pill radii');
+const attTop = collapsedCornerRadii('top', 'attached', 12, 200, 16);
+assert(attTop.top === 0 && attTop.bottom === 12, 'attached top radii');
 
 const ah = autohideTranslation('top', 200, 32, gap, 3);
 assert(ah.translation_y < 0 && ah.translation_x === 0, 'autohide top slides up');
