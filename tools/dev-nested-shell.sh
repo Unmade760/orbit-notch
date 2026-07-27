@@ -38,6 +38,9 @@ rm -f "$XDG_RUNTIME_DIR/gnome-shell-disable-extensions"
 export LIBGL_ALWAYS_SOFTWARE=1
 export GALLIUM_DRIVER=llvmpipe
 export NO_AT_BRIDGE=1
+# Ambient GSETTINGS_SCHEMA_DIR (e.g. pointing only at the extension schemas/)
+# hides system schemas like org.gnome.shell and aborts shell startup.
+unset GSETTINGS_SCHEMA_DIR
 
 # --- 0. Pick shell mode based on GNOME version ---
 SHELL_MAJOR="$(gnome-shell --version 2>/dev/null | grep -oE '[0-9]+' | head -1)"
