@@ -521,6 +521,16 @@ class DynamicBarNotch extends St.Widget {
     }
 
     _buildClosedLayer() {
+        // Unclipped host: BinLayout would clamp a cw×ch strip inside the
+        // thickness×length capsule and slice the sideways idle chrome.
+        this._closedHost = new St.Widget({
+            x_expand: true,
+            y_expand: true,
+            x_align: Clutter.ActorAlign.FILL,
+            y_align: Clutter.ActorAlign.FILL,
+            clip_to_allocation: false,
+            layout_manager: new Clutter.FixedLayout(),
+        });
         this._closedLayer = new St.BoxLayout({
             style_class: 'dynamic-bar-closed',
             x_expand: true, y_expand: true,
@@ -558,7 +568,8 @@ class DynamicBarNotch extends St.Widget {
 
         this._vis = new DynamicBarVisualizer(this._settings);
         this._closedLayer.add_child(this._vis);
-        this.add_child(this._closedLayer);
+        this._closedHost.add_child(this._closedLayer);
+        this.add_child(this._closedHost);
 
         this._buildLyricsLayer();
         this._mountWorkspaces(false);
@@ -566,6 +577,15 @@ class DynamicBarNotch extends St.Widget {
     }
 
     _buildLyricsLayer() {
+        this._lyricsHost = new St.Widget({
+            x_expand: true,
+            y_expand: true,
+            x_align: Clutter.ActorAlign.FILL,
+            y_align: Clutter.ActorAlign.FILL,
+            clip_to_allocation: false,
+            reactive: false,
+            layout_manager: new Clutter.FixedLayout(),
+        });
         this._lyricsLayer = new St.BoxLayout({
             style_class: 'dynamic-bar-lyr', opacity: 0, reactive: false,
             x_expand: true, y_expand: true,
@@ -590,7 +610,8 @@ class DynamicBarNotch extends St.Widget {
         this._lyricsVis.set_height(20);
         this._lyricsLayer.add_child(this._lyricsVis);
 
-        this.add_child(this._lyricsLayer);
+        this._lyricsHost.add_child(this._lyricsLayer);
+        this.add_child(this._lyricsHost);
     }
 
     _buildOpenLayer() {
@@ -1726,6 +1747,8 @@ class DynamicBarNotch extends St.Widget {
             this.translation_x = t.translation_x;
             this.translation_y = t.translation_y;
         }
+        // Re-center sideways strip after every size change (hint/close/open).
+        this._syncClosedVerticalLayout();
     }
 
     _settleLayer(layer, f) {
@@ -1838,15 +1861,19 @@ class DynamicBarNotch extends St.Widget {
 
     /** Orient closed chrome for vertical idle by rotating the horizontal strip. */
     _syncClosedVerticalLayout() {
-        const layer = this._closedLayer;
-        if (!layer)
-            return;
-
         const vertical = this._isVerticalSide();
+        // Parent clip would slice the pre-rotation cw×ch allocation; disable
+        // only while showing the sideways idle strip (shape still paints inside).
+        this.clip_to_allocation = !vertical;
 
-        // Keep a horizontal closed strip always; for vertical sides we rotate it
-        // inside the thickness×length capsule so time/workspaces read correctly.
-        layer.vertical = false;
+        this._orientClosedStrip(this._closedLayer, this._closedHost, vertical);
+        this._orientClosedStrip(this._lyricsLayer, this._lyricsHost, vertical);
+
+        if (this._workspacesActor?.setWorkspacesVertical)
+            this._workspacesActor.setWorkspacesVertical(false);
+        else if (this._workspacesActor?._workspacesBox)
+            this._workspacesActor._workspacesBox.vertical = false;
+
         if (this._closedSpacer1) {
             this._closedSpacer1.x_expand = true;
             this._closedSpacer1.y_expand = false;
@@ -1855,37 +1882,37 @@ class DynamicBarNotch extends St.Widget {
             this._closedSpacer2.x_expand = true;
             this._closedSpacer2.y_expand = false;
         }
-        if (this._workspacesActor?.setWorkspacesVertical)
-            this._workspacesActor.setWorkspacesVertical(false);
-        else if (this._workspacesActor?._workspacesBox)
-            this._workspacesActor._workspacesBox.vertical = false;
+    }
+
+    /**
+     * Keep strip layout horizontal; when vertical, size to cw×ch and rotate ±90°
+     * centered in an unclipped FixedLayout host so the full sideways chrome shows.
+     */
+    _orientClosedStrip(layer, host, vertical) {
+        if (!layer)
+            return;
+        layer.vertical = false;
+        const hostW = Math.max(1, this.width || host?.width || 1);
+        const hostH = Math.max(1, this.height || host?.height || 1);
 
         if (vertical) {
             const stripW = Math.max(1, this._cw);
             const stripH = Math.max(1, this._ch);
             layer.x_expand = false;
             layer.y_expand = false;
-            layer.x_align = Clutter.ActorAlign.CENTER;
-            layer.y_align = Clutter.ActorAlign.CENTER;
             layer.set_size(stripW, stripH);
+            layer.set_position(
+                Math.round((hostW - stripW) / 2),
+                Math.round((hostH - stripH) / 2));
             layer.set_pivot_point(0.5, 0.5);
-            // Left: content runs up the edge; right: mirrored.
             layer.rotation_angle_z = this._snapEdge === 'right' ? -90 : 90;
-            if (this._vis && this._settings.get_boolean('show-visualizer')) {
-                const st = this._media?.getState?.();
-                this._vis.visible = !!st?.hasPlayer;
-            }
         } else {
             layer.rotation_angle_z = 0;
+            layer.set_pivot_point(0.5, 0.5);
             layer.x_expand = true;
             layer.y_expand = true;
-            layer.x_align = Clutter.ActorAlign.FILL;
-            layer.y_align = Clutter.ActorAlign.CENTER;
-            layer.set_size(-1, -1);
-            if (this._vis && this._settings.get_boolean('show-visualizer')) {
-                const st = this._media?.getState?.();
-                this._vis.visible = !!st?.hasPlayer;
-            }
+            layer.set_position(0, 0);
+            layer.set_size(hostW, hostH);
         }
     }
 
