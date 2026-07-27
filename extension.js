@@ -33,12 +33,16 @@ export default class DynamicBarExtension extends Extension {
     }
 
     disable() {
+        // Unparent shared tray / workspaces from the notch BEFORE their owners
+        // destroy them — otherwise notch teardown touches disposed St actors.
+        this._notifications?.releaseSharedActors?.();
+
         // Restore hijacked tray/clock containers before destroying the notch.
         if (this._topbarItems) {
             this._topbarItems.destroy();
             this._topbarItems = null;
         }
-        // Notch releases the workspaces actor; then Dock destroys it.
+        // Notch already released the workspaces actor; then Dock destroys it.
         if (this._notifications) {
             this._notifications.destroy();
             this._notifications = null;

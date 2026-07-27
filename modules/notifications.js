@@ -56,6 +56,14 @@ export class Notifications {
         this._notch?.setMenuHold?.(open);
     }
 
+    /**
+     * Release tray / workspaces actors owned by TopbarItems / Dock before
+     * those modules destroy them. Must run before TopbarItems.destroy().
+     */
+    releaseSharedActors() {
+        this._notch?.releaseSharedActors?.();
+    }
+
     destroy() {
         if (this._monitorsId) {
             Main.layoutManager.disconnect(this._monitorsId);
@@ -75,6 +83,8 @@ export class Notifications {
             Main.messageTray.visible = true;
         }
         if (this._notch) {
+            // Belt-and-suspenders if releaseSharedActors() was not called first.
+            this._notch.releaseSharedActors?.();
             Main.layoutManager.removeChrome(this._notch);
             this._notch.destroy();
             this._notch = null;
