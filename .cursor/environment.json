@@ -1,0 +1,7 @@
+{
+    "build": {
+        "dockerfile": "Dockerfile",
+        "context": ".."
+    },
+    "install": "if [ -d schemas ]; then glib-compile-schemas schemas/; fi"
+}
