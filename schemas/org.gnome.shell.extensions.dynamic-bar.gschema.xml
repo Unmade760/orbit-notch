@@ -194,6 +194,12 @@
       <description>Show a temporary files shelf; expand the notch when files are dragged onto it.</description>
     </key>
 
+    <key name="enable-clipboard" type="b">
+      <default>true</default>
+      <summary>Clipboard history</summary>
+      <description>Show a clipboard history tab that captures copied text, files, and screenshots.</description>
+    </key>
+
     <key name="enable-quick-settings" type="b">
       <default>true</default>
       <summary>Quick Settings</summary>

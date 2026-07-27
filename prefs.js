@@ -202,6 +202,14 @@ export default class DynamicBarPrefs extends ExtensionPreferences {
             'Show the shelf tab and let files be pasted into it.'));
         page.add(shelf);
 
+        const clipboard = new Adw.PreferencesGroup({
+            title: 'Clipboard history',
+            description: 'Automatically capture copied text, files, and screenshots. Click an item to put it back on the clipboard.',
+        });
+        clipboard.add(this._switch(settings, 'enable-clipboard', 'Enable clipboard history',
+            'Show the clipboard history tab in the expanded island.'));
+        page.add(clipboard);
+
         const qs = new Adw.PreferencesGroup({
             title: 'Quick Settings',
             description: 'Native GNOME Quick Settings embedded in the expanded island.',

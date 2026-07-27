@@ -586,6 +586,75 @@
     padding: 22px 0;
 }
 
+.dynamic-bar-clipboard-body {
+    padding: 8px 14px 14px 14px;
+    spacing: 8px;
+}
+
+.dynamic-bar-clipboard-head {
+    spacing: 8px;
+}
+
+.dynamic-bar-clipboard-title {
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.dynamic-bar-clipboard-clear {
+    padding: 4px 10px;
+}
+
+.dynamic-bar-clipboard-scroll {
+    max-height: 150px;
+}
+
+.dynamic-bar-clipboard-list {
+    spacing: 6px;
+}
+
+.dynamic-bar-clipboard-row {
+    padding: 0;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.dynamic-bar-clipboard-row:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.dynamic-bar-clipboard-row-inner {
+    spacing: 10px;
+    padding: 8px 10px;
+}
+
+.dynamic-bar-clipboard-thumb {
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+.dynamic-bar-clipboard-icon {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.dynamic-bar-clipboard-label {
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 13px;
+    font-weight: 500;
+    max-width: 480px;
+}
+
+.dynamic-bar-clipboard-label.dynamic-bar-clipboard-copied {
+    color: #3ad15a;
+    font-weight: 700;
+}
+
+.dynamic-bar-clipboard-empty {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 13px;
+    padding: 16px 0;
+}
+
 .dynamic-bar-qs-body {
     padding: 8px 14px 14px 14px;
     spacing: 10px;
