@@ -1823,8 +1823,7 @@ class DynamicBarNotch extends St.Widget {
         this.set_pivot_point(0.5, 0.5);
 
         const wantVertical = this._verticalOrientationEnabled() &&
-            !this._open && !this._peeking &&
-            (allowSettle || this._hinting || this._orientationSettled);
+            !this._open && !this._peeking;
 
         if (wantVertical)
             this.add_style_class_name('vertical-side');
