@@ -659,7 +659,8 @@ class DynamicBarNotch extends St.Widget {
     }
 
     _buildClipboardBody() {
-        const { actor, refresh, destroy } = buildClipboardBody(this._clipboard);
+        const { actor, refresh, destroy } = buildClipboardBody(
+            this._clipboard, () => this.close());
         this._bodyClipboard = actor;
         this._refreshClipboard = refresh;
         this._destroyClipboard = destroy;

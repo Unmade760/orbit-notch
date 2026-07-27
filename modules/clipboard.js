@@ -678,9 +678,10 @@ export const DynamicBarClipboard = GObject.registerClass({
  * Clipboard history panel for the expanded notch.
  *
  * @param {DynamicBarClipboard} clipboard
+ * @param {Function} [onActivated] called after a successful restore (e.g. collapse notch)
  * @returns {{ actor: St.Widget, refresh: Function, destroy: Function }}
  */
-export function buildClipboardBody(clipboard) {
+export function buildClipboardBody(clipboard, onActivated = null) {
     const actor = new St.BoxLayout({
         style_class: 'dynamic-bar-clipboard-body',
         vertical: true,
@@ -804,7 +805,14 @@ export function buildClipboardBody(clipboard) {
             });
 
             const ok = clipboard.restore(item);
-            if (!ok || !label.get_stage())
+            if (!ok)
+                return;
+            // Collapse the bar after picking an entry (same pattern as pinned apps).
+            if (onActivated) {
+                onActivated();
+                return;
+            }
+            if (!label.get_stage())
                 return;
             const orig = item.snippet || '';
             label.text = 'Copied';
