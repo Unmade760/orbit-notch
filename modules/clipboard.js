@@ -412,45 +412,58 @@ export const DynamicBarClipboard = GObject.registerClass({
     /**
      * Write a history item back to the system clipboard.
      * @param {object} item
+     * @returns {boolean} whether a write was attempted
      */
     restore(item) {
         if (!item || this._stopped)
-            return;
-        const clip = St.Clipboard.get_default();
+            return false;
+
+        // Stay in restoring mode longer than the capture debounce so our own
+        // set_* does not get re-ingested as a new history entry.
         this._restoring = true;
         if (this._restoreIdleId) {
             GLib.Source.remove(this._restoreIdleId);
             this._restoreIdleId = 0;
         }
-        // Clear restoring on idle so owner-changed from our set_* is ignored.
-        this._restoreIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+        this._restoreIdleId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 350, () => {
             this._restoreIdleId = 0;
             this._restoring = false;
             return GLib.SOURCE_REMOVE;
         });
 
+        const clip = St.Clipboard.get_default();
         try {
             if (item.type === 'text') {
-                clip.set_text(St.ClipboardType.CLIPBOARD, item.text || '');
-                return;
+                const text = item.text || '';
+                // Match clipboard-history extensions: write CLIPBOARD + PRIMARY.
+                clip.set_text(St.ClipboardType.CLIPBOARD, text);
+                clip.set_text(St.ClipboardType.PRIMARY, text);
+                return true;
             }
             if (item.type === 'uri') {
-                const payload = `${(item.uris || []).join('\r\n')}\r\n`;
+                const uris = item.uris || [];
+                const payload = `${uris.join('\r\n')}\r\n`;
+                // Single set_content — each call replaces the selection owner.
                 clip.set_content(St.ClipboardType.CLIPBOARD, 'text/uri-list',
                     new GLib.Bytes(new TextEncoder().encode(payload)));
-                return;
+                return true;
             }
             if (item.type === 'image' && item.imagePath) {
                 const [, data] = GLib.file_get_contents(item.imagePath);
-                clip.set_content(St.ClipboardType.CLIPBOARD, 'image/png', new GLib.Bytes(data));
+                clip.set_content(St.ClipboardType.CLIPBOARD, 'image/png',
+                    new GLib.Bytes(data));
+                return true;
             }
         } catch (e) {
+            console.error(`dynamic-bar clipboard restore failed: ${e}`);
             this._restoring = false;
             if (this._restoreIdleId) {
                 GLib.Source.remove(this._restoreIdleId);
                 this._restoreIdleId = 0;
             }
+            return false;
         }
+        return false;
     }
 
     clear() {
@@ -514,11 +527,14 @@ export function buildClipboardBody(clipboard) {
             style_class: 'dynamic-bar-clipboard-row',
             x_expand: true,
             can_focus: true,
+            reactive: true,
+            track_hover: true,
         });
         const inner = new St.BoxLayout({
             style_class: 'dynamic-bar-clipboard-row-inner',
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
+            reactive: false,
         });
 
         if (item.type === 'image' && item.imagePath) {
@@ -531,6 +547,7 @@ export function buildClipboardBody(clipboard) {
                 width: 40,
                 height: 40,
                 y_align: Clutter.ActorAlign.CENTER,
+                reactive: false,
             });
             if (uri)
                 thumb.set_style(`background-image: url("${uri}"); background-size: cover;`);
@@ -541,6 +558,7 @@ export function buildClipboardBody(clipboard) {
                 icon_name: 'text-x-generic-symbolic',
                 icon_size: 18,
                 y_align: Clutter.ActorAlign.CENTER,
+                reactive: false,
             });
             try {
                 const first = item.uris?.[0] || '';
@@ -558,6 +576,7 @@ export function buildClipboardBody(clipboard) {
                 icon_name: 'edit-copy-symbolic',
                 icon_size: 16,
                 y_align: Clutter.ActorAlign.CENTER,
+                reactive: false,
             }));
         }
 
@@ -566,13 +585,44 @@ export function buildClipboardBody(clipboard) {
             text: item.snippet || '',
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
+            reactive: false,
         });
         label.clutter_text.set_ellipsize(Pango.EllipsizeMode.END);
         label.clutter_text.set_line_wrap(false);
+        try {
+            label.clutter_text.reactive = false;
+        } catch (e) {}
         inner.add_child(label);
 
         row.set_child(inner);
-        row.connect('clicked', () => clipboard.restore(item));
+
+        const activate = () => {
+            const ok = clipboard.restore(item);
+            if (!ok || !label.get_stage())
+                return;
+            const orig = label.text;
+            label.text = 'Copied';
+            label.add_style_class_name('dynamic-bar-clipboard-copied');
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 900, () => {
+                try {
+                    if (label.get_stage()) {
+                        label.text = orig;
+                        label.remove_style_class_name('dynamic-bar-clipboard-copied');
+                    }
+                } catch (e) {}
+                return GLib.SOURCE_REMOVE;
+            });
+        };
+
+        // button-press is more reliable than clicked when nested labels/icons
+        // are present; keep clicked as a fallback for keyboard activation.
+        row.connect('button-press-event', (_a, event) => {
+            if (event.get_button() !== Clutter.BUTTON_PRIMARY)
+                return Clutter.EVENT_PROPAGATE;
+            activate();
+            return Clutter.EVENT_STOP;
+        });
+        row.connect('clicked', () => activate());
         return row;
     };
 

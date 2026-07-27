@@ -644,6 +644,11 @@
     max-width: 480px;
 }
 
+.dynamic-bar-clipboard-label.dynamic-bar-clipboard-copied {
+    color: #3ad15a;
+    font-weight: 700;
+}
+
 .dynamic-bar-clipboard-empty {
     color: rgba(255, 255, 255, 0.5);
     font-size: 13px;
