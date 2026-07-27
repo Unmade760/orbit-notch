@@ -1581,7 +1581,7 @@ class DynamicBarNotch extends St.Widget {
         this._expMode = 'notif';
         this._peeking = true;
         this._orientationSettled = false;
-        this._updateSideOrientation(false);
+        // Do not flatten here — _applyGeom lerps rotation with peek expand.
         this._setDragEnabled(false);
         this._hinting = false;
         this._clearHideTimer();
@@ -1682,14 +1682,14 @@ class DynamicBarNotch extends St.Widget {
         this._rTop = lerp(cTop, oTop, openFrac);
         this._rBottom = lerp(cBottom, oBottom, openFrac);
         this._shape.queue_repaint();
-        // Never rotate mid-size-animation; only when fully collapsed at rest.
-        this._updateSideOrientation(false);
 
         const home = this._expMode === 'home';
         const fadeIn = clamp01((openFrac - 0.4) / 0.6);
 
         const peekSpan = Math.max(1, this._notifW - this._cw);
         const peekFrac = clamp01((w - this._cw) / peekSpan);
+        // Keep vertical through hint; un-rotate in parallel with open/peek expand.
+        this._syncSideRotation(this._peeking || this._expMode === 'notif' ? peekFrac : openFrac);
         const notifFade = clamp01((peekFrac - 0.25) / 0.75);
 
         const expFrac = home ? openFrac : peekFrac;
@@ -1740,9 +1740,8 @@ class DynamicBarNotch extends St.Widget {
         const w = this.width;
         const h = this.height;
         const snapToEdges = this._settings.get_boolean('snap-to-edges');
-        // Use vertical layout only when settled collapsed (not mid open/close).
-        const verticalSide = this._isVerticalSide() && this._orientationSettled &&
-            w <= this._cw + 1;
+        // Rotated AABB while idle/hint; horizontal panel layout once open/peeking.
+        const verticalSide = this._shouldUseVerticalSideLayout(w);
 
         if (!snapToEdges) {
             const x = Math.round(this._anchorCenterX - w / 2);
@@ -1766,6 +1765,14 @@ class DynamicBarNotch extends St.Widget {
         this.set_position(pos.x, pos.y);
     }
 
+    /** @returns {boolean} Setting + edge allow a vertical capsule (ignores open state). */
+    _verticalOrientationEnabled() {
+        return useVerticalSideLayout(
+            this._settings.get_string('side-edge-orientation'),
+            this._snapEdge,
+            true);
+    }
+
     /** @returns {boolean} */
     _isVerticalSide() {
         return useVerticalSideLayout(
@@ -1775,25 +1782,93 @@ class DynamicBarNotch extends St.Widget {
     }
 
     /**
+     * Whether positionForSize should use the rotated AABB (swapped w/h).
+     * True for idle settle and hover-hint; false once open/peek expands.
+     */
+    _shouldUseVerticalSideLayout(w = this.width) {
+        if (!this._verticalOrientationEnabled())
+            return false;
+        if (this._open || this._peeking)
+            return false;
+        if (this._hinting && w <= this._cw + HINT_GROW_W + 1)
+            return true;
+        return this._orientationSettled && w <= this._cw + HINT_GROW_W + 1;
+    }
+
+    /** @returns {number} ±90 for left/right vertical, else 0. */
+    _verticalSideAngle() {
+        if (!this._verticalOrientationEnabled())
+            return 0;
+        return this._snapEdge === 'right' ? -90 : 90;
+    }
+
+    /**
      * Apply or clear ±90° side rotation.
      * @param {boolean} allowSettle when true, may rotate if vertical+collapsed.
-     *   Mid-animation / expand always forces flat.
+     *   Mid-close / drag always forces flat.
      */
     _updateSideOrientation(allowSettle = false) {
         if (this._destroyed)
             return;
         this.set_pivot_point(0.5, 0.5);
-        const fullyCollapsed = !this._open && !this._peeking &&
+        const fullyCollapsed = !this._open && !this._peeking && !this._hinting &&
             this.width <= this._cw + 1;
         const wantVertical = allowSettle && this._orientationSettled &&
-            fullyCollapsed && this._isVerticalSide();
+            fullyCollapsed && this._verticalOrientationEnabled();
         if (wantVertical) {
-            this.rotation_angle_z = this._snapEdge === 'right' ? -90 : 90;
+            this.rotation_angle_z = this._verticalSideAngle();
             this.add_style_class_name('vertical-side');
         } else {
             this.rotation_angle_z = 0;
             this.remove_style_class_name('vertical-side');
         }
+    }
+
+    /**
+     * Drive side rotation from geom progress: keep ±90 through hint; lerp to 0
+     * while opening/peeking so expand does not flash a flat collapsed pill.
+     * @param {number} expandFrac 0 collapsed → 1 fully expanded (open or peek).
+     */
+    _syncSideRotation(expandFrac) {
+        if (this._destroyed)
+            return;
+        this.set_pivot_point(0.5, 0.5);
+        const target = this._verticalSideAngle();
+        if (target === 0) {
+            this.rotation_angle_z = 0;
+            this.remove_style_class_name('vertical-side');
+            return;
+        }
+
+        // Hover hint: stay vertical while slightly grown.
+        if (this._hinting && !this._open && !this._peeking) {
+            this.rotation_angle_z = target;
+            this.add_style_class_name('vertical-side');
+            return;
+        }
+
+        // Opening / peeking: un-rotate in parallel with size spring.
+        if (this._open || this._peeking) {
+            const frac = clamp01(expandFrac);
+            this.rotation_angle_z = target * (1 - frac);
+            if (frac > 0.02)
+                this.remove_style_class_name('vertical-side');
+            else
+                this.add_style_class_name('vertical-side');
+            if (frac >= 1)
+                this.rotation_angle_z = 0;
+            return;
+        }
+
+        // Idle / close settle: vertical when near-collapsed at rest (incl. hint retract).
+        if (this._orientationSettled && !this._open && !this._peeking &&
+            this.width <= this._cw + HINT_GROW_W + 1) {
+            this.rotation_angle_z = target;
+            this.add_style_class_name('vertical-side');
+            return;
+        }
+        // Mid-close / unsettled: stay flat until onDone re-settles.
+        this._updateSideOrientation(false);
     }
 
     _loadPositionFromSettings() {
@@ -2242,8 +2317,8 @@ class DynamicBarNotch extends St.Widget {
         this._open = true;
         this._orientationSettled = false;
         this._setDragEnabled(false);
-        this.rotation_angle_z = 0;
-        this.remove_style_class_name('vertical-side');
+        // Keep current ±90 until _applyGeom lerps it down with openFrac —
+        // do not snap flat before the expand spring starts.
         this._mountWorkspaces(true);
         this._syncAutohide();
         this._clearCloseTimer();
