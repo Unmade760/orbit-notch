@@ -125,7 +125,7 @@ class DynamicBarNotch extends St.Widget {
                 if (this._dragging || this._suppressSettingsReload)
                     return;
                 this._loadPositionFromSettings();
-                this._reposition();
+                this._syncVerticalMorphSize();
                 this._updateSideOrientation(true);
                 this._shape?.queue_repaint?.();
             }));
@@ -196,8 +196,9 @@ class DynamicBarNotch extends St.Widget {
         this._updateBattery();
         this._renderCalendar();
 
-        this.set_size(this._cw, this._ch);
-        this._applyGeom(this._cw, this._ch);
+        this._loadPositionFromSettings();
+        this._syncVerticalMorphSize(true);
+        this._updateSideOrientation(true);
 
         this._autohideId = settings.connect('changed::autohide', () => this._syncAutohide());
 
@@ -257,7 +258,8 @@ class DynamicBarNotch extends St.Widget {
     setMonitor(monitor) {
         this._monitor = monitor;
         this._loadPositionFromSettings();
-        this._reposition();
+        this._syncVerticalMorphSize(true);
+        this._updateSideOrientation(true);
         this._syncAutohide();
     }
 
@@ -318,8 +320,13 @@ class DynamicBarNotch extends St.Widget {
         this._cw = active ? this._lyrW : this._baseCw;
         this._ch = active ? LYR_H : this._baseCh;
         if (this._open) this._animateGeom(this._openW, this._openH, SPRINGS.open);
-        else if (this._peeking) this._animateGeom(this._notifW, Math.max(this._ch, NOTIF_H), SPRINGS.peek);
-        else this._animateGeom(this._cw, this._ch, SPRINGS.close);
+        else if (this._peeking) {
+            const c = this._collapsedAlloc();
+            this._animateGeom(this._notifW, Math.max(c.h, NOTIF_H), SPRINGS.peek);
+        } else {
+            const c = this._collapsedAlloc();
+            this._animateGeom(c.w, c.h, SPRINGS.close);
+        }
     }
 
     _refreshClosedSize() {
@@ -329,10 +336,8 @@ class DynamicBarNotch extends St.Widget {
         if (w === this._cw && h === this._ch) return;
         this._cw = w;
         this._ch = h;
-        if (!this._open) {
-            this.set_size(this._cw, this._ch);
-            this._applyGeom(this._cw, this._ch);
-        }
+        if (!this._open && !this._peeking)
+            this._syncVerticalMorphSize(true);
     }
 
     _applyTheme() {
@@ -542,11 +547,13 @@ class DynamicBarNotch extends St.Widget {
         });
         this._closedLayer.add_child(this._closedWsHost);
 
-        this._closedLayer.add_child(new St.Widget({ x_expand: true }));
+        this._closedSpacer1 = new St.Widget({ x_expand: true, y_expand: false });
+        this._closedLayer.add_child(this._closedSpacer1);
         this._closedTime = new St.Label({
             style_class: 'dynamic-bar-closed-time', y_align: Clutter.ActorAlign.CENTER });
         this._closedLayer.add_child(this._closedTime);
-        this._closedLayer.add_child(new St.Widget({ x_expand: true }));
+        this._closedSpacer2 = new St.Widget({ x_expand: true, y_expand: false });
+        this._closedLayer.add_child(this._closedSpacer2);
         this._updateDateTime();
 
         this._vis = new DynamicBarVisualizer(this._settings);
@@ -555,6 +562,7 @@ class DynamicBarNotch extends St.Widget {
 
         this._buildLyricsLayer();
         this._mountWorkspaces(false);
+        this._syncClosedVerticalLayout();
     }
 
     _buildLyricsLayer() {
@@ -1581,13 +1589,14 @@ class DynamicBarNotch extends St.Widget {
         this._expMode = 'notif';
         this._peeking = true;
         this._orientationSettled = false;
-        // Do not flatten here — _applyGeom lerps rotation with peek expand.
+        this._updateSideOrientation(false);
         this._setDragEnabled(false);
         this._hinting = false;
         this._clearHideTimer();
         this._syncAutohide();
         this._clearPeekTimer();
-        this._animateGeom(this._notifW, Math.max(this._ch, NOTIF_H), SPRINGS.peek);
+        const c = this._collapsedAlloc();
+        this._animateGeom(this._notifW, Math.max(c.h, NOTIF_H), SPRINGS.peek);
         const secs = Math.max(1, this._settings.get_int('notif-peek-seconds'));
         this._peekTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, secs, () => {
             if (this._destroyed) {
@@ -1606,10 +1615,12 @@ class DynamicBarNotch extends St.Widget {
         this._peeking = false;
         this._orientationSettled = false;
         this._updateSideOrientation(false);
-        this._animateGeom(this._cw, this._ch, SPRINGS.close, () => {
+        const c = this._collapsedAlloc();
+        this._animateGeom(c.w, c.h, SPRINGS.close, () => {
             this._expMode = 'home';
             this._setDragEnabled(true);
             this._orientationSettled = true;
+            this._applyGeom(c.w, c.h);
             this._updateSideOrientation(true);
             this._mountWorkspaces(false);
             this._syncAutohide();
@@ -1651,12 +1662,13 @@ class DynamicBarNotch extends St.Widget {
         this.set_size(Math.round(w), Math.round(h));
         this._reposition();
 
-        const span = Math.max(1, this._openW - this._cw);
-        const openFrac = clamp01((w - this._cw) / span);
+        const closed = this._collapsedAlloc();
+        const span = Math.max(1, this._openW - closed.w);
+        const openFrac = clamp01((w - closed.w) / span);
         this._openFrac = openFrac;
 
         // Corner radii from edge-corner-style (attached vs pill).
-        const halfH = this._ch / 2;
+        const halfH = Math.min(closed.w, closed.h) / 2;
         const style = this._settings.get_string('edge-corner-style');
         const radii = collapsedCornerRadii(
             this._snapEdge, style, this._radClosed, this._radPill, halfH);
@@ -1686,10 +1698,10 @@ class DynamicBarNotch extends St.Widget {
         const home = this._expMode === 'home';
         const fadeIn = clamp01((openFrac - 0.4) / 0.6);
 
-        const peekSpan = Math.max(1, this._notifW - this._cw);
-        const peekFrac = clamp01((w - this._cw) / peekSpan);
-        // Keep vertical through hint; un-rotate in parallel with open/peek expand.
-        this._syncSideRotation(this._peeking || this._expMode === 'notif' ? peekFrac : openFrac);
+        const peekSpan = Math.max(1, this._notifW - closed.w);
+        const peekFrac = clamp01((w - closed.w) / peekSpan);
+        // Class/layout only — never rotate; morph uses real allocation.
+        this._updateSideOrientation(!this._open && !this._peeking);
         const notifFade = clamp01((peekFrac - 0.25) / 0.75);
 
         const expFrac = home ? openFrac : peekFrac;
@@ -1740,8 +1752,6 @@ class DynamicBarNotch extends St.Widget {
         const w = this.width;
         const h = this.height;
         const snapToEdges = this._settings.get_boolean('snap-to-edges');
-        // Rotated AABB while idle/hint; horizontal panel layout once open/peeking.
-        const verticalSide = this._shouldUseVerticalSideLayout(w);
 
         if (!snapToEdges) {
             const x = Math.round(this._anchorCenterX - w / 2);
@@ -1760,12 +1770,35 @@ class DynamicBarNotch extends St.Widget {
             this._anchorCenterX,
             this._anchorCenterY,
             this._edgeDist,
-            { verticalSide },
         );
         this.set_position(pos.x, pos.y);
     }
 
-    /** @returns {boolean} Setting + edge allow a vertical capsule (ignores open state). */
+    /**
+     * Collapsed allocation: vertical morph uses thickness×length (ch×cw);
+     * flat / top / bottom keep logical cw×ch.
+     * @returns {{w: number, h: number}}
+     */
+    _collapsedAlloc() {
+        const w = Math.max(1, this._cw || this._baseCw || 1);
+        const h = Math.max(1, this._ch || this._baseCh || 1);
+        if (this._verticalOrientationEnabled())
+            return { w: h, h: w };
+        return { w, h };
+    }
+
+    /** Apply collapsed allocation (+ optional immediate geom). */
+    _syncVerticalMorphSize(applyNow = false) {
+        if (this._open || this._peeking || this._dragging)
+            return;
+        const c = this._collapsedAlloc();
+        if (applyNow)
+            this._applyGeom(c.w, c.h);
+        else
+            this._animateGeom(c.w, c.h, SPRINGS.close);
+    }
+
+    /** @returns {boolean} Setting + left/right edge want vertical morph. */
     _verticalOrientationEnabled() {
         return useVerticalSideLayout(
             this._settings.get_string('side-edge-orientation'),
@@ -1773,102 +1806,74 @@ class DynamicBarNotch extends St.Widget {
             true);
     }
 
-    /** @returns {boolean} */
+    /** @returns {boolean} Collapsed (or hinting) vertical morph layout. */
     _isVerticalSide() {
-        return useVerticalSideLayout(
-            this._settings.get_string('side-edge-orientation'),
-            this._snapEdge,
-            !this._open && !this._peeking);
+        return this._verticalOrientationEnabled() && !this._open && !this._peeking;
     }
 
     /**
-     * Whether positionForSize should use the rotated AABB (swapped w/h).
-     * True for idle settle and hover-hint; false once open/peek expands.
-     */
-    _shouldUseVerticalSideLayout(w = this.width) {
-        if (!this._verticalOrientationEnabled())
-            return false;
-        if (this._open || this._peeking)
-            return false;
-        if (this._hinting && w <= this._cw + HINT_GROW_W + 1)
-            return true;
-        return this._orientationSettled && w <= this._cw + HINT_GROW_W + 1;
-    }
-
-    /** @returns {number} ±90 for left/right vertical, else 0. */
-    _verticalSideAngle() {
-        if (!this._verticalOrientationEnabled())
-            return 0;
-        return this._snapEdge === 'right' ? -90 : 90;
-    }
-
-    /**
-     * Apply or clear ±90° side rotation.
-     * @param {boolean} allowSettle when true, may rotate if vertical+collapsed.
-     *   Mid-close / drag always forces flat.
+     * Toggle vertical-side class + closed content layout. Never rotates —
+     * vertical mode is a real thickness×length allocation that morphs open.
+     * @param {boolean} allowSettle when true, may enable vertical class at rest.
      */
     _updateSideOrientation(allowSettle = false) {
         if (this._destroyed)
             return;
+        this.rotation_angle_z = 0;
         this.set_pivot_point(0.5, 0.5);
-        const fullyCollapsed = !this._open && !this._peeking && !this._hinting &&
-            this.width <= this._cw + 1;
-        const wantVertical = allowSettle && this._orientationSettled &&
-            fullyCollapsed && this._verticalOrientationEnabled();
-        if (wantVertical) {
-            this.rotation_angle_z = this._verticalSideAngle();
+
+        const wantVertical = this._verticalOrientationEnabled() &&
+            !this._open && !this._peeking &&
+            (allowSettle || this._hinting || this._orientationSettled);
+
+        if (wantVertical)
             this.add_style_class_name('vertical-side');
-        } else {
-            this.rotation_angle_z = 0;
+        else
             this.remove_style_class_name('vertical-side');
-        }
+
+        this._syncClosedVerticalLayout();
+
+        if (allowSettle && wantVertical && this._orientationSettled)
+            this._reposition();
     }
 
-    /**
-     * Drive side rotation from geom progress: keep ±90 through hint; lerp to 0
-     * while opening/peeking so expand does not flash a flat collapsed pill.
-     * @param {number} expandFrac 0 collapsed → 1 fully expanded (open or peek).
-     */
-    _syncSideRotation(expandFrac) {
-        if (this._destroyed)
-            return;
-        this.set_pivot_point(0.5, 0.5);
-        const target = this._verticalSideAngle();
-        if (target === 0) {
-            this.rotation_angle_z = 0;
-            this.remove_style_class_name('vertical-side');
-            return;
+    /** Stack closed chrome for vertical idle; restore horizontal otherwise. */
+    _syncClosedVerticalLayout() {
+        const vertical = this._isVerticalSide();
+        if (this._closedLayer) {
+            this._closedLayer.vertical = vertical;
+            this._closedLayer.y_align = vertical
+                ? Clutter.ActorAlign.FILL
+                : Clutter.ActorAlign.CENTER;
         }
+        if (this._closedSpacer1) {
+            this._closedSpacer1.x_expand = !vertical;
+            this._closedSpacer1.y_expand = vertical;
+        }
+        if (this._closedSpacer2) {
+            this._closedSpacer2.x_expand = !vertical;
+            this._closedSpacer2.y_expand = vertical;
+        }
+        if (this._closedWsHost) {
+            this._closedWsHost.x_align = Clutter.ActorAlign.CENTER;
+            this._closedWsHost.y_align = vertical
+                ? Clutter.ActorAlign.CENTER
+                : Clutter.ActorAlign.CENTER;
+        }
+        if (this._workspacesActor?.setWorkspacesVertical)
+            this._workspacesActor.setWorkspacesVertical(vertical);
+        else if (this._workspacesActor?._workspacesBox)
+            this._workspacesActor._workspacesBox.vertical = vertical;
 
-        // Hover hint: stay vertical while slightly grown.
-        if (this._hinting && !this._open && !this._peeking) {
-            this.rotation_angle_z = target;
-            this.add_style_class_name('vertical-side');
-            return;
+        if (this._vis) {
+            if (vertical)
+                this._vis.visible = false;
+            else if (this._settings.get_boolean('show-visualizer')) {
+                // Restore only when media path wants it; media handler also sets this.
+                const st = this._media?.getState?.();
+                this._vis.visible = !!(st?.hasPlayer && this._settings.get_boolean('show-visualizer'));
+            }
         }
-
-        // Opening / peeking: un-rotate in parallel with size spring.
-        if (this._open || this._peeking) {
-            const frac = clamp01(expandFrac);
-            this.rotation_angle_z = target * (1 - frac);
-            if (frac > 0.02)
-                this.remove_style_class_name('vertical-side');
-            else
-                this.add_style_class_name('vertical-side');
-            if (frac >= 1)
-                this.rotation_angle_z = 0;
-            return;
-        }
-
-        // Idle / close settle: vertical when near-collapsed at rest (incl. hint retract).
-        if (this._orientationSettled && !this._open && !this._peeking &&
-            this.width <= this._cw + HINT_GROW_W + 1) {
-            this.rotation_angle_z = target;
-            this.add_style_class_name('vertical-side');
-            return;
-        }
-        // Mid-close / unsettled: stay flat until onDone re-settles.
-        this._updateSideOrientation(false);
     }
 
     _loadPositionFromSettings() {
@@ -1877,9 +1882,7 @@ class DynamicBarNotch extends St.Widget {
         this._snapEdge = normalizeSnapEdge(this._settings.get_string('snap-edge'));
         const savedX = this._settings.get_int('pill-x');
         const savedY = this._settings.get_int('pill-y');
-        // Anchors are always relative to the collapsed pill size.
-        const w = Math.max(1, this._cw || this._baseCw);
-        const h = Math.max(1, this._ch || this._baseCh);
+        const { w, h } = this._collapsedAlloc();
         const snapToEdges = this._settings.get_boolean('snap-to-edges');
 
         if (savedX < 0 || savedY < 0) {
@@ -1906,12 +1909,6 @@ class DynamicBarNotch extends St.Widget {
                 this._anchorCenterX,
                 this._anchorCenterY,
                 this._edgeDist,
-                {
-                    verticalSide: useVerticalSideLayout(
-                        this._settings.get_string('side-edge-orientation'),
-                        this._snapEdge,
-                        true),
-                },
             );
             this._anchorCenterX = pos.x + w / 2;
             this._anchorCenterY = pos.y + h / 2;
@@ -1937,8 +1934,7 @@ class DynamicBarNotch extends St.Widget {
     _commitPositionToSettings() {
         if (!this._monitor || this._destroyed)
             return;
-        const w = Math.max(1, this._cw);
-        const h = Math.max(1, this._ch);
+        const { w, h } = this._collapsedAlloc();
         const snapToEdges = this._settings.get_boolean('snap-to-edges');
         let x;
         let y;
@@ -1956,12 +1952,6 @@ class DynamicBarNotch extends St.Widget {
                 this._anchorCenterX,
                 this._anchorCenterY,
                 this._edgeDist,
-                {
-                    verticalSide: useVerticalSideLayout(
-                        this._settings.get_string('side-edge-orientation'),
-                        this._snapEdge,
-                        true) && this._orientationSettled,
-                },
             );
             x = pos.x;
             y = pos.y;
@@ -1981,11 +1971,7 @@ class DynamicBarNotch extends St.Widget {
 
     _autohideTarget() {
         return autohideTranslation(
-            this._snapEdge, this.width, this.height, this._edgeDist, 3,
-            {
-                verticalSide: this._isVerticalSide() && this._orientationSettled &&
-                    this.width <= this._cw + 1,
-            });
+            this._snapEdge, this.width, this.height, this._edgeDist, 3);
     }
 
     _syncAutohide() {
@@ -2158,10 +2144,10 @@ class DynamicBarNotch extends St.Widget {
         this._anim.stop();
         this._posAnim?.stop();
         this.remove_all_transitions();
-        // Flatten rotation while dragging so grab tracking matches the pointer.
         this.rotation_angle_z = 0;
-        this.remove_style_class_name('vertical-side');
-        if (this._open || this._peeking || this.width > this._cw + 1) {
+        const c = this._collapsedAlloc();
+        if (this._open || this._peeking ||
+            this.width > c.w + 1 || this.height > c.h + 1) {
             this._open = false;
             this._peeking = false;
             this._expMode = 'home';
@@ -2169,10 +2155,11 @@ class DynamicBarNotch extends St.Widget {
             this._resetToHomeView();
             this._mountWorkspaces(false);
             this._stopGradient();
-            this._applyGeom(this._cw, this._ch);
+            this._applyGeom(c.w, c.h);
             this._dragOrigX = this.x;
             this._dragOrigY = this.y;
         }
+        this._updateSideOrientation(true);
         this._hidden = false;
         this.translation_x = 0;
         this.translation_y = 0;
@@ -2252,14 +2239,15 @@ class DynamicBarNotch extends St.Widget {
         this._anchorCenterX = result.anchorCenterX;
         this._anchorCenterY = result.anchorCenterY;
         this._anchorsReady = true;
-        // Stay flat until spring settles, then optionally rotate.
         this._orientationSettled = false;
         this._updateSideOrientation(false);
 
         this._animatePosition(result.x, result.y, SPRINGS.snap, () => {
             this._orientationSettled = true;
+            // Morph to vertical idle size if needed, then flush to edge.
+            const c = this._collapsedAlloc();
+            this._applyGeom(c.w, c.h);
             this._updateSideOrientation(true);
-            // Remount workspaces on closed host so scroll stays reliable after snap.
             if (!this._open)
                 this._mountWorkspaces(false);
             this._savePositionToSettings();
@@ -2317,8 +2305,8 @@ class DynamicBarNotch extends St.Widget {
         this._open = true;
         this._orientationSettled = false;
         this._setDragEnabled(false);
-        // Keep current ±90 until _applyGeom lerps it down with openFrac —
-        // do not snap flat before the expand spring starts.
+        // Morph thickness×length → openW×openH; no rotation.
+        this._updateSideOrientation(false);
         this._mountWorkspaces(true);
         this._syncAutohide();
         this._clearCloseTimer();
@@ -2356,9 +2344,11 @@ class DynamicBarNotch extends St.Widget {
         // Recover if we already flipped _open but geometry stayed expanded
         // (pinned icons' natural min-width used to fight the close animation).
         if (!this._open) {
-            if (this.width > this._cw + 1 || this.height > this._ch + 1) {
+            if (this.width > this._collapsedAlloc().w + 1 ||
+                this.height > this._collapsedAlloc().h + 1) {
                 this._releasePinned?.();
-                this._animateGeom(this._cw, this._ch, SPRINGS.close);
+                const c = this._collapsedAlloc();
+                this._animateGeom(c.w, c.h, SPRINGS.close);
             }
             return;
         }
@@ -2375,12 +2365,14 @@ class DynamicBarNotch extends St.Widget {
         this._resetToHomeView();
         this._mountWorkspaces(false);
 
-        this._animateGeom(this._cw, this._ch, SPRINGS.close, () => {
+        const c = this._collapsedAlloc();
+        this._animateGeom(c.w, c.h, SPRINGS.close, () => {
             this._closePlayerPicker(true);
             this._expandedItems.clear();
             this._expandedGroups.clear();
             this._setDragEnabled(true);
             this._orientationSettled = true;
+            this._applyGeom(c.w, c.h);
             this._updateSideOrientation(true);
             this._mountWorkspaces(false);
             this._syncAutohide();
@@ -2456,14 +2448,21 @@ class DynamicBarNotch extends St.Widget {
         if (this._open || this._peeking) return;
         if (this._hoveringWorkspacesCollapsed()) return;
         this._hinting = true;
-        this._animateGeom(this._cw + HINT_GROW_W, this._ch + HINT_GROW_H, SPRINGS.hint);
+        const c = this._collapsedAlloc();
+        if (this._verticalOrientationEnabled()) {
+            // Grow thickness + length slightly while staying vertical.
+            this._animateGeom(c.w + HINT_GROW_H, c.h + HINT_GROW_W, SPRINGS.hint);
+        } else {
+            this._animateGeom(c.w + HINT_GROW_W, c.h + HINT_GROW_H, SPRINGS.hint);
+        }
     }
 
     _retractHint() {
         if (!this._hinting) return;
         this._hinting = false;
         if (this._open || this._peeking) return;
-        this._animateGeom(this._cw, this._ch, SPRINGS.hint);
+        const c = this._collapsedAlloc();
+        this._animateGeom(c.w, c.h, SPRINGS.hint);
     }
 
     _onClick() {
@@ -2550,7 +2549,8 @@ class DynamicBarNotch extends St.Widget {
         this._lenLabel.text = this._fmt(st.lengthUs);
         this._updateScrubber(st);
 
-        this._vis.visible = this._settings.get_boolean('show-visualizer');
+        this._vis.visible = !this._isVerticalSide() &&
+            this._settings.get_boolean('show-visualizer');
         this._vis.setPlaying(playing);
         this._lyricsVis.setPlaying(playing);
         this._updateClosedDot();

@@ -131,8 +131,8 @@ export function clampToMonitor(mon, x, y, w, h, gap = 0) {
 }
 
 /**
- * Whether left/right snaps should use a 90°-rotated vertical capsule.
- * Default orientation is flat (no rotate).
+ * Whether left/right snaps use a true vertical capsule (thickness×length
+ * allocation, no Clutter rotation). Default orientation is flat.
  * @param {string} orientation 'vertical' | 'flat'
  * @param {string} snapEdge
  * @param {boolean} collapsed
@@ -150,55 +150,50 @@ export function useVerticalSideLayout(orientation, snapEdge, collapsed = true) {
  * Compute top-left (x, y) for a given size so the pill stays flush on
  * `snapEdge` and keeps its free-axis anchor (center along that axis).
  *
- * When `verticalSide` is true (left/right + vertical orientation), the actor
- * is assumed to be rotated ±90° about its center, so the on-screen AABB is
- * (h × w). Positioning targets that visual AABB.
+ * Allocation matches the on-screen size (including vertical morph idle:
+ * thickness×length). The optional `verticalSide` flag is ignored — kept for
+ * call-site compatibility only.
  *
  * @param {{x:number,y:number,width:number,height:number}} mon
  * @param {'top'|'bottom'|'left'|'right'} snapEdge
- * @param {number} w actor allocation width (pre-rotation)
- * @param {number} h actor allocation height (pre-rotation)
+ * @param {number} w actor allocation width
+ * @param {number} h actor allocation height
  * @param {number} anchorCenterX free-axis center when snapped top/bottom
  * @param {number} anchorCenterY free-axis center when snapped left/right
  * @param {number} gap edge-distance
- * @param {{verticalSide?: boolean}} [opts]
+ * @param {{verticalSide?: boolean}} [_opts]
  * @returns {{x:number,y:number}}
  */
-export function positionForSize(mon, snapEdge, w, h, anchorCenterX, anchorCenterY, gap = 0, opts = {}) {
+export function positionForSize(mon, snapEdge, w, h, anchorCenterX, anchorCenterY, gap = 0, _opts = {}) {
     const g = Math.max(0, gap | 0);
     const edge = normalizeSnapEdge(snapEdge);
-    const verticalSide = !!opts.verticalSide && (edge === 'left' || edge === 'right');
 
-    const visW = verticalSide ? h : w;
-    const visH = verticalSide ? w : h;
-
-    const minVisX = mon.x + g;
-    const maxVisX = mon.x + mon.width - visW - g;
-    const minVisY = mon.y + g;
-    const maxVisY = mon.y + mon.height - g - visH;
-
-    let visX;
-    let visY;
+    const minX = mon.x + g;
+    const maxX = mon.x + mon.width - w - g;
+    const minY = mon.y + g;
+    const maxY = mon.y + mon.height - g - h;
 
     if (edge === 'top') {
-        visX = clamp(anchorCenterX - visW / 2, minVisX, maxVisX);
-        visY = minVisY;
-    } else if (edge === 'bottom') {
-        visX = clamp(anchorCenterX - visW / 2, minVisX, maxVisX);
-        visY = maxVisY;
-    } else if (edge === 'left') {
-        visX = minVisX;
-        visY = clamp(anchorCenterY - visH / 2, minVisY, maxVisY);
-    } else {
-        visX = maxVisX;
-        visY = clamp(anchorCenterY - visH / 2, minVisY, maxVisY);
+        return {
+            x: Math.round(clamp(anchorCenterX - w / 2, minX, maxX)),
+            y: Math.round(minY),
+        };
     }
-
-    const centerX = visX + visW / 2;
-    const centerY = visY + visH / 2;
+    if (edge === 'bottom') {
+        return {
+            x: Math.round(clamp(anchorCenterX - w / 2, minX, maxX)),
+            y: Math.round(maxY),
+        };
+    }
+    if (edge === 'left') {
+        return {
+            x: Math.round(minX),
+            y: Math.round(clamp(anchorCenterY - h / 2, minY, maxY)),
+        };
+    }
     return {
-        x: Math.round(centerX - w / 2),
-        y: Math.round(centerY - h / 2),
+        x: Math.round(maxX),
+        y: Math.round(clamp(anchorCenterY - h / 2, minY, maxY)),
     };
 }
 
@@ -281,21 +276,18 @@ export function snapToNearestEdge(mon, x, y, w, h, gap = 0, opts = {}) {
 
 /**
  * Autohide translation that slides the pill slightly off the snapped edge,
- * leaving a thin hover sliver.
+ * leaving a thin hover sliver. Uses real allocation width/height.
  */
-export function autohideTranslation(snapEdge, width, height, gap = 0, sliver = 3, opts = {}) {
+export function autohideTranslation(snapEdge, width, height, gap = 0, sliver = 3, _opts = {}) {
     const edge = normalizeSnapEdge(snapEdge);
     const g = Math.max(0, gap | 0);
-    const verticalSide = !!opts.verticalSide && (edge === 'left' || edge === 'right');
-    const visW = verticalSide ? height : width;
-    const visH = verticalSide ? width : height;
     if (edge === 'top')
-        return { translation_x: 0, translation_y: -(g + visH - sliver) };
+        return { translation_x: 0, translation_y: -(g + height - sliver) };
     if (edge === 'bottom')
-        return { translation_x: 0, translation_y: g + visH - sliver };
+        return { translation_x: 0, translation_y: g + height - sliver };
     if (edge === 'left')
-        return { translation_x: -(g + visW - sliver), translation_y: 0 };
-    return { translation_x: g + visW - sliver, translation_y: 0 };
+        return { translation_x: -(g + width - sliver), translation_y: 0 };
+    return { translation_x: g + width - sliver, translation_y: 0 };
 }
 
 /**

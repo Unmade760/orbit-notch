@@ -250,11 +250,11 @@ export default class DynamicBarPrefs extends ExtensionPreferences {
     }
 
     _sideOrientationRow(settings) {
-        const names = ['Flat (horizontal)', 'Vertical (rotate 90°)'];
+        const names = ['Flat (horizontal)', 'Vertical (morph from edge)'];
         const values = ['flat', 'vertical'];
         const row = new Adw.ComboRow({
             title: 'Left / right edge style',
-            subtitle: 'Flat keeps a horizontal pill on side edges (recommended). Vertical rotates after settle.',
+            subtitle: 'Flat keeps a horizontal pill on side edges (recommended). Vertical uses a tall capsule that morphs open from the edge.',
             model: Gtk.StringList.new(names),
         });
         const cur = settings.get_string('side-edge-orientation');

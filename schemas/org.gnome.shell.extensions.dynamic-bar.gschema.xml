@@ -107,7 +107,7 @@
       </choices>
       <default>'flat'</default>
       <summary>Left/right edge orientation</summary>
-      <description>When snapped to the left or right edge: 'flat' keeps the normal horizontal pill (default); 'vertical' rotates the collapsed pill 90° into a vertical capsule after it settles.</description>
+      <description>When snapped to the left or right edge: 'flat' keeps the normal horizontal pill (default); 'vertical' uses a tall thickness×length capsule that morphs open from the edge (no rotation).</description>
     </key>
 
     <key name="snap-radius" type="i">

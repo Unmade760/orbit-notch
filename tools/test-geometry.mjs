@@ -86,6 +86,15 @@ assert(!useVerticalSideLayout('flat', 'left', true), 'flat default off');
 assert(useVerticalSideLayout('vertical', 'left', true), 'vertical on');
 assert(!useVerticalSideLayout(undefined, 'left', true), 'missing orient = flat');
 
+// True vertical idle allocation (thickness×length) — no AABB swap.
+const vertIdle = positionForSize(mon, 'left', 32, 200, 100, 540, 0);
+assert(vertIdle.x === 0, `vertical idle left flush x=${vertIdle.x}`);
+assert(vertIdle.y === 540 - 100, `vertical idle y centered (${vertIdle.y})`);
+const vertOpen = positionForSize(mon, 'left', 700, 232, 100, 540, 0);
+assert(vertOpen.x === 0, 'vertical open left flush');
+assert(vertIdle.x === vertOpen.x, 'morph keeps left edge fixed');
+assert(vertOpen.y === Math.round(540 - 116), 'open height morphs about anchor');
+
 const pillR = collapsedCornerRadii('left', 'pill', 12, 200, 16);
 assert(pillR.top === 16 && pillR.bottom === 16, 'pill radii');
 const attTop = collapsedCornerRadii('top', 'attached', 12, 200, 16);

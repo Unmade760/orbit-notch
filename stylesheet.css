@@ -7,6 +7,28 @@
     spacing: 6px;
 }
 
+/* Left/right vertical morph idle: stack closed chrome in the tall capsule. */
+.dynamic-bar.vertical-side .dynamic-bar-closed {
+    padding: 8px 0;
+    spacing: 6px;
+}
+
+.dynamic-bar.vertical-side .dynamic-bar-closed-time {
+    font-size: 11px;
+}
+
+.dynamic-bar.vertical-side .dynamic-bar-ws-host {
+    padding: 0;
+}
+
+.dynamic-bar-workspaces.vertical {
+    padding: 6px 4px;
+}
+
+.dynamic-bar-workspaces.vertical .dynamic-bar-workspaces-inner {
+    spacing: 5px;
+}
+
 .dynamic-bar-art-closed {
     border-radius: 4px;
     background-color: rgba(255, 255, 255, 0.08);
