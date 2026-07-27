@@ -30,6 +30,9 @@ import {
     snapToNearestEdge,
     autohideTranslation,
     settleTransform,
+    clampToMonitor,
+    useVerticalSideLayout,
+    nearestEdge,
 } from './modules/geometry.js';
 import { LyricsClient } from './lyricsClient.js';
 import { DynamicBarLyricsWidget } from './lyricsWidget.js';
@@ -112,12 +115,14 @@ class DynamicBarNotch extends St.Widget {
             'open-height', 'notif-width', 'lyrics-width', 'edge-distance',
             'radius-closed', 'radius-pill', 'radius-open']
             .map(k => settings.connect(`changed::${k}`, () => this._onSizesChanged()));
-        this._posSettingIds = ['pill-x', 'pill-y', 'snap-edge']
+        this._posSettingIds = ['pill-x', 'pill-y', 'snap-edge', 'snap-to-edges',
+            'side-edge-orientation']
             .map(k => settings.connect(`changed::${k}`, () => {
                 if (this._dragging)
                     return;
                 this._loadPositionFromSettings();
                 this._reposition();
+                this._updateSideOrientation();
             }));
 
         this._lyricsClient = new LyricsClient();
@@ -195,6 +200,9 @@ class DynamicBarNotch extends St.Widget {
         this._hoverId = this.connect('notify::hover', () => this._onHover());
         this.connect('motion-event', () => {
             this._syncWorkspacesHoverStyle();
+            // Never expand while a drag is pending or in progress.
+            if (this._dragging || this._dragPending || this._didDrag)
+                return Clutter.EVENT_PROPAGATE;
             // Hover stays true when moving workspace capsule → rest of bar, so
             // notify::hover never re-fires. Drive open/suppress from motion.
             if (this.hover && !this._open && this._settings.get_boolean('open-on-hover')) {
@@ -210,8 +218,12 @@ class DynamicBarNotch extends St.Widget {
         });
         this.connect('button-press-event', (_a, event) => {
             this._didDrag = false;
-            if (event.get_button() === Clutter.BUTTON_PRIMARY)
+            if (event.get_button() === Clutter.BUTTON_PRIMARY) {
+                // Cancel any pending hover-open before we know if this is a drag.
+                this._clearOpenTimer();
+                this._retractHint();
                 this._beginDragTracking(event);
+            }
             return Clutter.EVENT_PROPAGATE;
         });
         this.connect('button-release-event', (_a, event) => {
@@ -1631,16 +1643,35 @@ class DynamicBarNotch extends St.Widget {
         const openFrac = clamp01((w - this._cw) / span);
         this._openFrac = openFrac;
 
-        // corner radii: top-edge attached mode keeps square top corners; any
-        // other snap edge (or a detached gap) uses the floating pill radii.
-        const floating = this._edgeDist > 0 || this._snapEdge !== 'top';
+        // corner radii: attached side stays square when edge-distance is 0.
+        const gap = this._edgeDist;
+        const edge = this._snapEdge;
+        const attached = gap <= 0;
+        let cTop;
+        let cBottom;
         const halfH = this._ch / 2;
-        const cTop = floating ? Math.min(this._radPill, halfH) : RADIUS.closed.top;
-        const cBottom = Math.min(floating ? this._radPill : this._radClosed, halfH);
-        const oTop = floating ? this._radOpen : Math.max(0, this._radOpen - 5);
+        if (attached && edge === 'top') {
+            cTop = RADIUS.closed.top;
+            cBottom = Math.min(this._radClosed, halfH);
+        } else if (attached && edge === 'bottom') {
+            // Mirror of top-attached: flush bottom, rounded top.
+            cTop = Math.min(this._radClosed, halfH);
+            cBottom = 0;
+        } else {
+            const pill = Math.min(this._radPill, halfH);
+            cTop = pill;
+            cBottom = pill;
+        }
+        const oTop = (!attached || edge !== 'top')
+            ? this._radOpen
+            : Math.max(0, this._radOpen - 5);
+        const oBottom = (!attached || edge !== 'bottom')
+            ? this._radOpen
+            : Math.max(0, this._radOpen - 5);
         this._rTop = lerp(cTop, oTop, openFrac);
-        this._rBottom = lerp(cBottom, this._radOpen, openFrac);
+        this._rBottom = lerp(cBottom, oBottom, openFrac);
         this._shape.queue_repaint();
+        this._updateSideOrientation();
 
         const home = this._expMode === 'home';
         const fadeIn = clamp01((openFrac - 0.4) / 0.6);
@@ -1696,6 +1727,18 @@ class DynamicBarNotch extends St.Widget {
 
         const w = this.width;
         const h = this.height;
+        const snapToEdges = this._settings.get_boolean('snap-to-edges');
+        if (!snapToEdges) {
+            // Free-float: keep the collapsed center fixed while size changes.
+            const x = Math.round(this._anchorCenterX - w / 2);
+            const y = Math.round(this._anchorCenterY - h / 2);
+            const clamped = clampToMonitor(
+                this._monitor, x, y, w, h, this._edgeDist);
+            this.set_position(clamped.x, clamped.y);
+            this._updateSideOrientation();
+            return;
+        }
+
         const pos = positionForSize(
             this._monitor,
             this._snapEdge,
@@ -1704,8 +1747,32 @@ class DynamicBarNotch extends St.Widget {
             this._anchorCenterX,
             this._anchorCenterY,
             this._edgeDist,
+            { verticalSide: this._isVerticalSide() },
         );
         this.set_position(pos.x, pos.y);
+        this._updateSideOrientation();
+    }
+
+    /** @returns {boolean} */
+    _isVerticalSide() {
+        return useVerticalSideLayout(
+            this._settings.get_string('side-edge-orientation'),
+            this._snapEdge,
+            !this._open && !this._peeking);
+    }
+
+    _updateSideOrientation() {
+        if (this._destroyed)
+            return;
+        this.set_pivot_point(0.5, 0.5);
+        if (this._isVerticalSide()) {
+            // Left: clockwise 90°; right: counter-clockwise so content faces inward.
+            this.rotation_angle_z = this._snapEdge === 'right' ? -90 : 90;
+            this.add_style_class_name('vertical-side');
+        } else {
+            this.rotation_angle_z = 0;
+            this.remove_style_class_name('vertical-side');
+        }
     }
 
     _loadPositionFromSettings() {
@@ -1717,16 +1784,24 @@ class DynamicBarNotch extends St.Widget {
         // Anchors are always relative to the collapsed pill size.
         const w = Math.max(1, this._cw || this._baseCw);
         const h = Math.max(1, this._ch || this._baseCh);
+        const snapToEdges = this._settings.get_boolean('snap-to-edges');
 
         if (savedX < 0 || savedY < 0) {
             // Default: centered on the top edge (legacy behavior).
             this._snapEdge = 'top';
             this._anchorCenterX = this._monitor.x + this._monitor.width / 2;
             this._anchorCenterY = this._monitor.y + this._edgeDist + h / 2;
+        } else if (!snapToEdges) {
+            const clamped = clampToMonitor(
+                this._monitor, savedX, savedY, w, h, this._edgeDist);
+            this._anchorCenterX = clamped.x + w / 2;
+            this._anchorCenterY = clamped.y + h / 2;
+            this._snapEdge = nearestEdge(
+                this._monitor, clamped.x, clamped.y, w, h, this._edgeDist);
+            this.set_position(clamped.x, clamped.y);
         } else {
             this._anchorCenterX = savedX + w / 2;
             this._anchorCenterY = savedY + h / 2;
-            // Re-derive flush anchors for the stored snap edge.
             const pos = positionForSize(
                 this._monitor,
                 this._snapEdge,
@@ -1735,6 +1810,12 @@ class DynamicBarNotch extends St.Widget {
                 this._anchorCenterX,
                 this._anchorCenterY,
                 this._edgeDist,
+                {
+                    verticalSide: useVerticalSideLayout(
+                        this._settings.get_string('side-edge-orientation'),
+                        this._snapEdge,
+                        true),
+                },
             );
             this._anchorCenterX = pos.x + w / 2;
             this._anchorCenterY = pos.y + h / 2;
@@ -1747,23 +1828,42 @@ class DynamicBarNotch extends St.Widget {
             return;
         const w = Math.max(1, this._cw);
         const h = Math.max(1, this._ch);
-        const pos = positionForSize(
-            this._monitor,
-            this._snapEdge,
-            w,
-            h,
-            this._anchorCenterX,
-            this._anchorCenterY,
-            this._edgeDist,
-        );
+        const snapToEdges = this._settings.get_boolean('snap-to-edges');
+        let x;
+        let y;
+        if (!snapToEdges) {
+            const clamped = clampToMonitor(
+                this._monitor, this.x, this.y, w, h, this._edgeDist);
+            x = clamped.x;
+            y = clamped.y;
+        } else {
+            const pos = positionForSize(
+                this._monitor,
+                this._snapEdge,
+                w,
+                h,
+                this._anchorCenterX,
+                this._anchorCenterY,
+                this._edgeDist,
+                {
+                    verticalSide: useVerticalSideLayout(
+                        this._settings.get_string('side-edge-orientation'),
+                        this._snapEdge,
+                        true),
+                },
+            );
+            x = pos.x;
+            y = pos.y;
+        }
         this._settings.set_string('snap-edge', this._snapEdge);
-        this._settings.set_int('pill-x', Math.round(pos.x));
-        this._settings.set_int('pill-y', Math.round(pos.y));
+        this._settings.set_int('pill-x', Math.round(x));
+        this._settings.set_int('pill-y', Math.round(y));
     }
 
     _autohideTarget() {
         return autohideTranslation(
-            this._snapEdge, this.width, this.height, this._edgeDist, 3);
+            this._snapEdge, this.width, this.height, this._edgeDist, 3,
+            { verticalSide: this._isVerticalSide() });
     }
 
     _syncAutohide() {
@@ -1827,7 +1927,8 @@ class DynamicBarNotch extends St.Widget {
         // Drive dragging with a stage captured-event grab after a small threshold.
         this._dragEnabled = true;
         this._dragPending = false;
-        this._dragThreshold = 6;
+        // Movement beyond this cancels click/hover expansion (spec: > 5px).
+        this._dragThreshold = 5;
         this._dragStartPointerX = 0;
         this._dragStartPointerY = 0;
         this._dragOrigX = 0;
@@ -1869,7 +1970,8 @@ class DynamicBarNotch extends St.Widget {
             const dx = px - this._dragStartPointerX;
             const dy = py - this._dragStartPointerY;
             if (!this._dragging) {
-                if (Math.hypot(dx, dy) < this._dragThreshold)
+                // Strictly greater than 5px cancels expansion / starts drag.
+                if (Math.hypot(dx, dy) <= this._dragThreshold)
                     return Clutter.EVENT_PROPAGATE;
                 this._startDragMove();
             }
@@ -1901,6 +2003,9 @@ class DynamicBarNotch extends St.Widget {
         this._retractHint();
         this._anim.stop();
         this._posAnim?.stop();
+        // Flatten rotation while dragging so grab tracking matches the pointer.
+        this.rotation_angle_z = 0;
+        this.remove_style_class_name('vertical-side');
         if (this._open || this._peeking || this.width > this._cw + 1) {
             this._open = false;
             this._peeking = false;
@@ -1949,8 +2054,30 @@ class DynamicBarNotch extends St.Widget {
 
         const w = this.width;
         const h = this.height;
+        const snapToEdges = this._settings.get_boolean('snap-to-edges');
+
+        if (!snapToEdges) {
+            const clamped = clampToMonitor(
+                this._monitor, this.x, this.y, w, h, this._edgeDist);
+            this._anchorCenterX = clamped.x + w / 2;
+            this._anchorCenterY = clamped.y + h / 2;
+            // Keep nearest edge only as the expansion direction hint.
+            this._snapEdge = nearestEdge(
+                this._monitor, clamped.x, clamped.y, w, h, this._edgeDist);
+            this._anchorsReady = true;
+            this._animatePosition(clamped.x, clamped.y, SPRINGS.snap, () => {
+                this._updateSideOrientation();
+                this._savePositionToSettings();
+                this._syncAutohide();
+            });
+            return;
+        }
+
         const snapped = snapToNearestEdge(
-            this._monitor, this.x, this.y, w, h, this._edgeDist);
+            this._monitor, this.x, this.y, w, h, this._edgeDist, {
+                orientation: this._settings.get_string('side-edge-orientation'),
+                collapsed: true,
+            });
 
         this._snapEdge = snapped.edge;
         this._anchorCenterX = snapped.anchorCenterX;
@@ -1958,6 +2085,7 @@ class DynamicBarNotch extends St.Widget {
         this._anchorsReady = true;
 
         this._animatePosition(snapped.x, snapped.y, SPRINGS.snap, () => {
+            this._updateSideOrientation();
             this._savePositionToSettings();
             this._syncAutohide();
         });
@@ -1971,6 +2099,7 @@ class DynamicBarNotch extends St.Widget {
             if (onDone) onDone();
             return;
         }
+        // Underdamped spring via DynamicBarSpringAnimator (bouncy settle).
         this._posAnim.run(spring,
             s => {
                 this.set_position(
@@ -2007,6 +2136,8 @@ class DynamicBarNotch extends St.Widget {
         if (this._open && this.width >= this._openW - 1) return;
         this._open = true;
         this._setDragEnabled(false);
+        this.rotation_angle_z = 0;
+        this.remove_style_class_name('vertical-side');
         this._mountWorkspaces(true);
         this._syncAutohide();
         this._clearCloseTimer();
@@ -2066,6 +2197,7 @@ class DynamicBarNotch extends St.Widget {
             this._expandedItems.clear();
             this._expandedGroups.clear();
             this._setDragEnabled(true);
+            this._updateSideOrientation();
             this._syncAutohide();
         });
     }
@@ -2141,6 +2273,8 @@ class DynamicBarNotch extends St.Widget {
     }
 
     _onClick() {
+        if (this._dragging || this._didDrag || this._dragPending)
+            return Clutter.EVENT_PROPAGATE;
         if (this._open) return Clutter.EVENT_PROPAGATE;
         // Let workspace pills handle click / scroll without opening the island.
         if (this._hoveringWorkspacesCollapsed())

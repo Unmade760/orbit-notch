@@ -125,10 +125,11 @@ dbus-run-session -- bash -c '
   echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"
   # Phase 1 floating geometry: confirm schema keys exist and extension stayed ACTIVE
   echo "=== phase1 geometry schema ==="
-  GSETTINGS_SCHEMA_DIR="'"$REPO_DIR"'/schemas"
-  export GSETTINGS_SCHEMA_DIR
+  export GSETTINGS_SCHEMA_DIR="'"$REPO_DIR"'/schemas"
   gsettings get org.gnome.shell.extensions.dynamic-bar snap-edge || true
   gsettings get org.gnome.shell.extensions.dynamic-bar pill-x || true
   gsettings get org.gnome.shell.extensions.dynamic-bar pill-y || true
+  gsettings get org.gnome.shell.extensions.dynamic-bar snap-to-edges || true
+  gsettings get org.gnome.shell.extensions.dynamic-bar side-edge-orientation || true
   wait $SHELL_PID
 '

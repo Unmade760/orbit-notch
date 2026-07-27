@@ -94,6 +94,22 @@
       <description>Which monitor edge the free-floating pill is snapped against. Expansion grows inward from this edge.</description>
     </key>
 
+    <key name="snap-to-edges" type="b">
+      <default>true</default>
+      <summary>Snap to edges</summary>
+      <description>When on, releasing a drag snaps the pill flush against the nearest monitor edge. When off, the pill stays free-floating where it was dropped.</description>
+    </key>
+
+    <key name="side-edge-orientation" type="s">
+      <choices>
+        <choice value="vertical"/>
+        <choice value="flat"/>
+      </choices>
+      <default>'vertical'</default>
+      <summary>Left/right edge orientation</summary>
+      <description>When snapped to the left or right edge: 'vertical' rotates the collapsed pill 90° into a vertical capsule; 'flat' keeps the normal horizontal pill flush against the side.</description>
+    </key>
+
     <key name="autohide" type="b">
       <default>false</default>
       <summary>Autohide</summary>

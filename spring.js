@@ -24,7 +24,7 @@ export const SPRINGS = {
 
     peek:  { response: 0.40, damping: 0.88, duration: 500 },
 
-    snap:  { response: 0.36, damping: 0.86, duration: 420 },
+    snap:  { response: 0.48, damping: 0.66, duration: 560 },
 };
 
 export const DynamicBarSpringAnimator = GObject.registerClass(

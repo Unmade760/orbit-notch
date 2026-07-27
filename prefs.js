@@ -142,10 +142,13 @@ export default class DynamicBarPrefs extends ExtensionPreferences {
 
         const position = new Adw.PreferencesGroup({
             title: 'Position',
-            description: 'At 0 the notch sits flush against the top edge (square top corners). Any other value detaches it into a floating, rounded pill hovering over the top bar.',
+            description: 'Free-floating pill placement. Edge distance is the gap from the snapped monitor edge (0 = flush).',
         });
         position.add(this._spin(settings, 'edge-distance', 'Edge distance (px)', 0, 128, 1,
-            'Gap between the monitor edge and the notch. Applies immediately.'));
+            'Gap between the monitor edge and the pill. Applies immediately.'));
+        position.add(this._switch(settings, 'snap-to-edges', 'Snap to edges',
+            'On release, snap the pill flush to the nearest edge. Turn off to leave it free-floating where dropped.'));
+        position.add(this._sideOrientationRow(settings));
         page.add(position);
 
         const corners = new Adw.PreferencesGroup({
@@ -240,6 +243,30 @@ export default class DynamicBarPrefs extends ExtensionPreferences {
     _switch(settings, key, title, subtitle) {
         const row = new Adw.SwitchRow({ title, subtitle });
         settings.bind(key, row, 'active', 0);
+        return row;
+    }
+
+    _sideOrientationRow(settings) {
+        const names = ['Vertical (rotate 90°)', 'Flat (horizontal)'];
+        const values = ['vertical', 'flat'];
+        const row = new Adw.ComboRow({
+            title: 'Left / right edge style',
+            subtitle: 'When snapped to a vertical screen edge.',
+            model: Gtk.StringList.new(names),
+        });
+        const cur = settings.get_string('side-edge-orientation');
+        row.selected = Math.max(0, values.indexOf(cur));
+        row.connect('notify::selected', () => {
+            const v = values[row.selected] || 'vertical';
+            if (settings.get_string('side-edge-orientation') !== v)
+                settings.set_string('side-edge-orientation', v);
+        });
+        settings.connect('changed::side-edge-orientation', () => {
+            const v = settings.get_string('side-edge-orientation');
+            const idx = Math.max(0, values.indexOf(v));
+            if (row.selected !== idx)
+                row.selected = idx;
+        });
         return row;
     }
 

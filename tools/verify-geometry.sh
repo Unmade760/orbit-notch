@@ -32,10 +32,30 @@ if [[ -d /workspace/schemas ]]; then
   export GSETTINGS_SCHEMA_DIR=/workspace/schemas
 fi
 
-gsettings list-keys "$SCHEMA" | grep -E '^(pill-x|pill-y|snap-edge)$' | sort
+gsettings list-keys "$SCHEMA" | grep -E '^(pill-x|pill-y|snap-edge|snap-to-edges|side-edge-orientation)$' | sort
 gsettings get "$SCHEMA" snap-edge
 gsettings get "$SCHEMA" pill-x
 gsettings get "$SCHEMA" pill-y
+gsettings get "$SCHEMA" snap-to-edges
+gsettings get "$SCHEMA" side-edge-orientation
+
+echo "=== bottom snap flush (settings) ==="
+gsettings set "$SCHEMA" snap-to-edges true
+gsettings set "$SCHEMA" snap-edge bottom
+gsettings set "$SCHEMA" pill-x 860
+gsettings set "$SCHEMA" pill-y 1048
+sleep 0.4
+gsettings get "$SCHEMA" snap-edge
+
+echo "=== free-float mode ==="
+gsettings set "$SCHEMA" snap-to-edges false
+sleep 0.3
+gsettings set "$SCHEMA" snap-to-edges true
+gsettings set "$SCHEMA" side-edge-orientation vertical
+gsettings set "$SCHEMA" snap-edge left
+gsettings set "$SCHEMA" pill-x 8
+gsettings set "$SCHEMA" pill-y 400
+sleep 0.4
 
 echo "=== set snap bottom then restore top (persists without crash) ==="
 gsettings set "$SCHEMA" snap-edge bottom
