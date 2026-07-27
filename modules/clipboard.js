@@ -35,6 +35,7 @@ export const DynamicBarClipboard = GObject.registerClass({
         this._restoring = false;
         this._restoreIdleId = 0;
         this._captureGen = 0;
+        this._debounceId = 0;
     }
 
     start() {
@@ -48,6 +49,10 @@ export const DynamicBarClipboard = GObject.registerClass({
         this._stopped = true;
         this._captureGen++;
         this._restoring = false;
+        if (this._debounceId) {
+            GLib.Source.remove(this._debounceId);
+            this._debounceId = 0;
+        }
         if (this._restoreIdleId) {
             GLib.Source.remove(this._restoreIdleId);
             this._restoreIdleId = 0;
@@ -77,11 +82,12 @@ export const DynamicBarClipboard = GObject.registerClass({
             (_sel, type, _owner) => {
                 if (this._stopped)
                     return;
-                if (type !== Meta.SelectionType.CLIPBOARD)
+                // Mutter enum is SELECTION_CLIPBOARD (not CLIPBOARD).
+                if (type !== Meta.SelectionType.SELECTION_CLIPBOARD)
                     return;
                 if (this._restoring)
                     return;
-                this._onOwnerChanged();
+                this._scheduleCapture();
             });
     }
 
@@ -93,6 +99,23 @@ export const DynamicBarClipboard = GObject.registerClass({
         }
         this._selectionId = 0;
         this._selection = null;
+    }
+
+    /**
+     * Debounce reads so the new clipboard owner has time to advertise
+     * mimetypes (immediate get_mimetypes often returns []).
+     */
+    _scheduleCapture() {
+        if (this._debounceId) {
+            GLib.Source.remove(this._debounceId);
+            this._debounceId = 0;
+        }
+        this._debounceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
+            this._debounceId = 0;
+            if (!this._stopped)
+                this._onOwnerChanged();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _load() {
@@ -225,12 +248,15 @@ export const DynamicBarClipboard = GObject.registerClass({
         } catch (e) {
             return;
         }
+        // GJS may hand back a GList-like; normalize for .includes.
+        mimes = Array.from(mimes);
         if (!mimes.length)
             return;
 
         const gen = ++this._captureGen;
+        const has = mime => mimes.includes(mime);
 
-        if (mimes.includes('image/png')) {
+        if (has('image/png')) {
             clip.get_content(St.ClipboardType.CLIPBOARD, 'image/png', (_c, bytes) => {
                 if (this._stopped || gen !== this._captureGen)
                     return;
@@ -242,7 +268,7 @@ export const DynamicBarClipboard = GObject.registerClass({
             return;
         }
 
-        if (mimes.includes('text/uri-list')) {
+        if (has('text/uri-list')) {
             clip.get_content(St.ClipboardType.CLIPBOARD, 'text/uri-list', (_c, bytes) => {
                 if (this._stopped || gen !== this._captureGen)
                     return;
@@ -256,7 +282,7 @@ export const DynamicBarClipboard = GObject.registerClass({
             return;
         }
 
-        const textMime = TEXT_MIMES.find(m => mimes.includes(m));
+        const textMime = TEXT_MIMES.find(m => has(m));
         if (textMime) {
             clip.get_content(St.ClipboardType.CLIPBOARD, textMime, (_c, bytes) => {
                 if (this._stopped || gen !== this._captureGen)
@@ -264,7 +290,10 @@ export const DynamicBarClipboard = GObject.registerClass({
                 const data = bytes?.get_data?.();
                 if (!data || !data.length)
                     return;
-                const text = new TextDecoder().decode(data);
+                // Some X11/XWayland sources append a trailing NUL.
+                let text = new TextDecoder().decode(data);
+                if (text.endsWith('\0'))
+                    text = text.slice(0, -1);
                 if (text.length)
                     this._addTextItem(text);
             });
