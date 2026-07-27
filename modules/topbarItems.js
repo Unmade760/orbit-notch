@@ -152,6 +152,8 @@ export class TopbarItems {
         this._watchMenu(indicator?.menu);
         // Some builds expose the PopupMenu later — retry next idle.
         GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            if (!this._trayBox)
+                return GLib.SOURCE_REMOVE;
             this._watchMenu(indicator?.menu);
             return GLib.SOURCE_REMOVE;
         });

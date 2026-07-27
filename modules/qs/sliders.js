@@ -529,17 +529,20 @@ export function buildSlidersSection(parent) {
     syncBrightnessUi();
     // Retry shortly after construct — manager/monitors can settle after enable.
     let brightnessRetry = 0;
-    const brightnessRetryId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+    let brightnessRetryId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
         syncBrightnessUi();
         brightnessRetry += 1;
         if (brightness.actor.visible || brightnessRetry >= 8) {
+            brightnessRetryId = 0;
             return GLib.SOURCE_REMOVE;
         }
         return GLib.SOURCE_CONTINUE;
     });
     cleanups.push(() => {
-        if (brightnessRetryId)
+        if (brightnessRetryId) {
             GLib.Source.remove(brightnessRetryId);
+            brightnessRetryId = 0;
+        }
     });
 
     // ── Keyboard backlight (gsd-power Keyboard) ──────────────────────
