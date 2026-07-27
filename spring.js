@@ -23,6 +23,8 @@ export const SPRINGS = {
     hint:  { response: 0.34, damping: 1.00, duration: 340 },
 
     peek:  { response: 0.40, damping: 0.88, duration: 500 },
+
+    snap:  { response: 0.36, damping: 0.86, duration: 420 },
 };
 
 export const DynamicBarSpringAnimator = GObject.registerClass(

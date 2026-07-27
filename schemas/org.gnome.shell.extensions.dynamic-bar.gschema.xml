@@ -67,7 +67,31 @@
       <default>0</default>
       <range min="0" max="128"/>
       <summary>Edge distance</summary>
-      <description>Gap between the top edge of the monitor and the notch, in pixels. At 0 the notch sits flush against the edge with square top corners; any other value detaches it into a fully-rounded floating pill.</description>
+      <description>Gap between the snapped screen edge and the pill, in pixels. At 0 the pill sits flush against the edge (square corners on the attached side for the top edge); any other value detaches it into a fully-rounded floating pill.</description>
+    </key>
+
+    <key name="pill-x" type="i">
+      <default>-1</default>
+      <summary>Pill X position</summary>
+      <description>Last dragged X coordinate of the pill (top-left), in pixels of the stage. -1 means use the default centered position on the snapped edge.</description>
+    </key>
+
+    <key name="pill-y" type="i">
+      <default>-1</default>
+      <summary>Pill Y position</summary>
+      <description>Last dragged Y coordinate of the pill (top-left), in pixels of the stage. -1 means use the default centered position on the snapped edge.</description>
+    </key>
+
+    <key name="snap-edge" type="s">
+      <choices>
+        <choice value="top"/>
+        <choice value="bottom"/>
+        <choice value="left"/>
+        <choice value="right"/>
+      </choices>
+      <default>'top'</default>
+      <summary>Snapped screen edge</summary>
+      <description>Which monitor edge the free-floating pill is snapped against. Expansion grows inward from this edge.</description>
     </key>
 
     <key name="autohide" type="b">
