@@ -23,6 +23,7 @@ import { DynamicBarNotifications } from './notifications.js';
 import { DynamicBarShelf } from './shelf.js';
 import { buildPinnedAppsBody } from './modules/dock.js';
 import { buildQuickSettingsBody } from './modules/quickSettings.js';
+import { DynamicBarClipboard, buildClipboardBody } from './modules/clipboard.js';
 import { LyricsClient } from './lyricsClient.js';
 import { DynamicBarLyricsWidget } from './lyricsWidget.js';
 
@@ -129,6 +130,14 @@ class DynamicBarNotch extends St.Widget {
         this._shelfChangedId = this._shelf.connect('changed', () => {
             this._updateShelfBadge();
             if (this._view === 'shelf' && this._openLayer.opacity > 0) this._renderShelf();
+        });
+
+        this._clipboard = new DynamicBarClipboard();
+        this._clipboard.start();
+        this._clipboardChangedId = this._clipboard.connect('changed', () => {
+            this._updateClipboardBadge();
+            if (this._view === 'clipboard' && this._openLayer.opacity > 0)
+                this._refreshClipboard?.();
         });
 
         try {
@@ -630,10 +639,19 @@ class DynamicBarNotch extends St.Widget {
         this._openLayer.add_child(this._bodyNotif);
 
         this._buildShelfBody();
+        this._buildClipboardBody();
         this._buildPinnedBody();
         this._buildQsBody();
 
         this.add_child(this._openLayer);
+    }
+
+    _buildClipboardBody() {
+        const { actor, refresh, destroy } = buildClipboardBody(this._clipboard);
+        this._bodyClipboard = actor;
+        this._refreshClipboard = refresh;
+        this._destroyClipboard = destroy;
+        this._openLayer.add_child(this._bodyClipboard);
     }
 
     _buildQsBody() {
@@ -862,21 +880,35 @@ class DynamicBarNotch extends St.Widget {
         else this._shelfTab.remove_style_class_name('has-items');
     }
 
+    _updateClipboardBadge() {
+        if (!this._clipboardTab) return;
+        if (this._clipboard.count() > 0)
+            this._clipboardTab.add_style_class_name('has-items');
+        else
+            this._clipboardTab.remove_style_class_name('has-items');
+    }
+
     showView(view) {
         this._view = view;
         this._bodyMedia.visible = view === 'media';
         this._bodyNotif.visible = view === 'notifs';
         this._bodyShelf.visible = view === 'shelf';
+        if (this._bodyClipboard)
+            this._bodyClipboard.visible = view === 'clipboard';
         if (this._bodyPinned)
             this._bodyPinned.visible = view === 'pinned';
         if (this._bodyQs)
             this._bodyQs.visible = view === 'qs';
-        for (const t of [this._homeTab, this._shelfTab, this._pinnedTab, this._qsTab, this._bellTab]) {
+        for (const t of [
+            this._homeTab, this._shelfTab, this._clipboardTab,
+            this._pinnedTab, this._qsTab, this._bellTab,
+        ]) {
             if (t)
                 t.remove_style_class_name('active');
         }
         const tab = view === 'media' ? this._homeTab
             : view === 'shelf' ? this._shelfTab
+            : view === 'clipboard' ? this._clipboardTab
             : view === 'pinned' ? this._pinnedTab
             : view === 'qs' ? this._qsTab
             : this._bellTab;
@@ -891,6 +923,8 @@ class DynamicBarNotch extends St.Widget {
                 if (this._bodyShelf && this._bodyShelf.visible) this._bodyShelf.grab_key_focus();
             });
         }
+        if (view === 'clipboard')
+            this._refreshClipboard?.();
         if (view === 'pinned') {
             this._refreshPinned?.();
             // Allocation after hide→show is often delayed; refresh a few times.
@@ -1015,6 +1049,9 @@ class DynamicBarNotch extends St.Widget {
         this._shelfTab = this._tabButton('folder-symbolic');
         this._shelfTab.connect('clicked', () => this.showView('shelf'));
         this._shelfTab.visible = this._settings.get_boolean('enable-shelf');
+        this._clipboardTab = this._tabButton('edit-copy-symbolic');
+        this._clipboardTab.connect('clicked', () => this.showView('clipboard'));
+        this._clipboardTab.visible = this._settings.get_boolean('enable-clipboard');
         this._pinnedTab = this._tabButton('view-app-grid-symbolic');
         this._pinnedTab.connect('clicked', () => this.showView('pinned'));
         this._qsTab = this._tabButton('preferences-system-symbolic');
@@ -1024,6 +1061,7 @@ class DynamicBarNotch extends St.Widget {
         this._bellTab.connect('clicked', () => this.showView('notifs'));
         tabs.add_child(this._homeTab);
         tabs.add_child(this._shelfTab);
+        tabs.add_child(this._clipboardTab);
         tabs.add_child(this._pinnedTab);
         tabs.add_child(this._qsTab);
         tabs.add_child(this._bellTab);
@@ -1032,12 +1070,18 @@ class DynamicBarNotch extends St.Widget {
         this._shelfSettingId = this._settings.connect('changed::enable-shelf', () => {
             this._shelfTab.visible = this._settings.get_boolean('enable-shelf');
         });
+        this._clipboardSettingId = this._settings.connect('changed::enable-clipboard', () => {
+            this._clipboardTab.visible = this._settings.get_boolean('enable-clipboard');
+            if (!this._clipboardTab.visible && this._view === 'clipboard')
+                this._resetToHomeView();
+        });
         this._qsSettingId = this._settings.connect('changed::enable-quick-settings', () => {
             this._qsTab.visible = this._settings.get_boolean('enable-quick-settings');
             if (!this._qsTab.visible && this._view === 'qs')
                 this._resetToHomeView();
         });
         this._updateShelfBadge();
+        this._updateClipboardBadge();
 
         header.add_child(new St.Widget({ x_expand: true }));
         this._headerDate = new St.Label({
@@ -1640,12 +1684,15 @@ class DynamicBarNotch extends St.Widget {
             this._bodyNotif.visible = false;
         if (this._bodyShelf)
             this._bodyShelf.visible = false;
+        if (this._bodyClipboard)
+            this._bodyClipboard.visible = false;
         if (this._bodyPinned)
             this._bodyPinned.visible = false;
         if (this._bodyQs)
             this._bodyQs.visible = false;
         this._homeTab?.add_style_class_name('active');
         this._shelfTab?.remove_style_class_name('active');
+        this._clipboardTab?.remove_style_class_name('active');
         this._pinnedTab?.remove_style_class_name('active');
         this._qsTab?.remove_style_class_name('active');
         this._bellTab?.remove_style_class_name('active');
@@ -2041,6 +2088,24 @@ class DynamicBarNotch extends St.Widget {
         if (this._shelfChangedId) { this._shelf.disconnect(this._shelfChangedId); this._shelfChangedId = 0; }
         if (this._shelf) { this._shelf.stop(); this._shelf = null; }
         if (this._shelfSettingId) { this._settings.disconnect(this._shelfSettingId); this._shelfSettingId = 0; }
+        if (this._clipboardChangedId) {
+            this._clipboard.disconnect(this._clipboardChangedId);
+            this._clipboardChangedId = 0;
+        }
+        if (this._destroyClipboard) {
+            this._destroyClipboard();
+            this._destroyClipboard = null;
+        }
+        this._refreshClipboard = null;
+        this._bodyClipboard = null;
+        if (this._clipboard) {
+            this._clipboard.stop();
+            this._clipboard = null;
+        }
+        if (this._clipboardSettingId) {
+            this._settings.disconnect(this._clipboardSettingId);
+            this._clipboardSettingId = 0;
+        }
         if (this._qsSettingId) { this._settings.disconnect(this._qsSettingId); this._qsSettingId = 0; }
         // Restore native QS before open-layer teardown
         if (this._destroyQs) { this._destroyQs(); this._destroyQs = null; }
