@@ -1520,7 +1520,10 @@ class DynamicBarNotch extends St.Widget {
         this._animateGeom(this._notifW, Math.max(this._ch, NOTIF_H), SPRINGS.peek);
         const secs = Math.max(1, this._settings.get_int('notif-peek-seconds'));
         this._peekTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, secs, () => {
-
+            if (this._destroyed) {
+                this._peekTimer = 0;
+                return GLib.SOURCE_REMOVE;
+            }
             if (this.hover) return GLib.SOURCE_CONTINUE;
             this._peekTimer = 0;
             this._collapsePeek();
@@ -1659,6 +1662,8 @@ class DynamicBarNotch extends St.Widget {
         const delay = Math.max(250, this._settings.get_int('hover-close-delay-ms'));
         this._hideTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
             this._hideTimer = 0;
+            if (this._destroyed)
+                return GLib.SOURCE_REMOVE;
             if (!this._interactionPinned())
                 this._syncAutohide();
             return GLib.SOURCE_REMOVE;
@@ -1788,6 +1793,8 @@ class DynamicBarNotch extends St.Widget {
         this._showHint();
         this._openTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
             this._openTimer = 0;
+            if (this._destroyed)
+                return GLib.SOURCE_REMOVE;
             if (this.hover && !this._hoveringWorkspacesCollapsed())
                 this._openNow();
             return GLib.SOURCE_REMOVE;
@@ -1851,6 +1858,8 @@ class DynamicBarNotch extends St.Widget {
         const delay = Math.max(0, this._settings.get_int('hover-close-delay-ms'));
         this._closeTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
             this._closeTimer = 0;
+            if (this._destroyed)
+                return GLib.SOURCE_REMOVE;
             if (!this.hover && !this._interactionPinned())
                 this.close();
             return GLib.SOURCE_REMOVE;
