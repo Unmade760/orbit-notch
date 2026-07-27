@@ -1836,41 +1836,55 @@ class DynamicBarNotch extends St.Widget {
             this._reposition();
     }
 
-    /** Stack closed chrome for vertical idle; restore horizontal otherwise. */
+    /** Orient closed chrome for vertical idle by rotating the horizontal strip. */
     _syncClosedVerticalLayout() {
+        const layer = this._closedLayer;
+        if (!layer)
+            return;
+
         const vertical = this._isVerticalSide();
-        if (this._closedLayer) {
-            this._closedLayer.vertical = vertical;
-            this._closedLayer.y_align = vertical
-                ? Clutter.ActorAlign.FILL
-                : Clutter.ActorAlign.CENTER;
-        }
+
+        // Keep a horizontal closed strip always; for vertical sides we rotate it
+        // inside the thickness×length capsule so time/workspaces read correctly.
+        layer.vertical = false;
         if (this._closedSpacer1) {
-            this._closedSpacer1.x_expand = !vertical;
-            this._closedSpacer1.y_expand = vertical;
+            this._closedSpacer1.x_expand = true;
+            this._closedSpacer1.y_expand = false;
         }
         if (this._closedSpacer2) {
-            this._closedSpacer2.x_expand = !vertical;
-            this._closedSpacer2.y_expand = vertical;
-        }
-        if (this._closedWsHost) {
-            this._closedWsHost.x_align = Clutter.ActorAlign.CENTER;
-            this._closedWsHost.y_align = vertical
-                ? Clutter.ActorAlign.CENTER
-                : Clutter.ActorAlign.CENTER;
+            this._closedSpacer2.x_expand = true;
+            this._closedSpacer2.y_expand = false;
         }
         if (this._workspacesActor?.setWorkspacesVertical)
-            this._workspacesActor.setWorkspacesVertical(vertical);
+            this._workspacesActor.setWorkspacesVertical(false);
         else if (this._workspacesActor?._workspacesBox)
-            this._workspacesActor._workspacesBox.vertical = vertical;
+            this._workspacesActor._workspacesBox.vertical = false;
 
-        if (this._vis) {
-            if (vertical)
-                this._vis.visible = false;
-            else if (this._settings.get_boolean('show-visualizer')) {
-                // Restore only when media path wants it; media handler also sets this.
+        if (vertical) {
+            const stripW = Math.max(1, this._cw);
+            const stripH = Math.max(1, this._ch);
+            layer.x_expand = false;
+            layer.y_expand = false;
+            layer.x_align = Clutter.ActorAlign.CENTER;
+            layer.y_align = Clutter.ActorAlign.CENTER;
+            layer.set_size(stripW, stripH);
+            layer.set_pivot_point(0.5, 0.5);
+            // Left: content runs up the edge; right: mirrored.
+            layer.rotation_angle_z = this._snapEdge === 'right' ? -90 : 90;
+            if (this._vis && this._settings.get_boolean('show-visualizer')) {
                 const st = this._media?.getState?.();
-                this._vis.visible = !!(st?.hasPlayer && this._settings.get_boolean('show-visualizer'));
+                this._vis.visible = !!st?.hasPlayer;
+            }
+        } else {
+            layer.rotation_angle_z = 0;
+            layer.x_expand = true;
+            layer.y_expand = true;
+            layer.x_align = Clutter.ActorAlign.FILL;
+            layer.y_align = Clutter.ActorAlign.CENTER;
+            layer.set_size(-1, -1);
+            if (this._vis && this._settings.get_boolean('show-visualizer')) {
+                const st = this._media?.getState?.();
+                this._vis.visible = !!st?.hasPlayer;
             }
         }
     }
@@ -2548,8 +2562,7 @@ class DynamicBarNotch extends St.Widget {
         this._lenLabel.text = this._fmt(st.lengthUs);
         this._updateScrubber(st);
 
-        this._vis.visible = !this._isVerticalSide() &&
-            this._settings.get_boolean('show-visualizer');
+        this._vis.visible = this._settings.get_boolean('show-visualizer');
         this._vis.setPlaying(playing);
         this._lyricsVis.setPlaying(playing);
         this._updateClosedDot();
