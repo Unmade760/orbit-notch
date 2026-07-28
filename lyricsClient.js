@@ -82,7 +82,7 @@ export class LyricsClient {
       return best ? this._parseLRC(best.syncedLyrics) : null;
 
     } catch (e) {
-      console.debug(`orbit: Lyrics fetch error: ${e.message}`);
+      console.debug(`dynamic-bar: Lyrics fetch error: ${e.message}`);
       throw e;
     }
   }
@@ -99,7 +99,7 @@ export class LyricsClient {
       }
       return null;
     } catch (e) {
-      console.debug(`orbit: Exact lyrics fetch error: ${e.message}`);
+      console.debug(`dynamic-bar: Exact lyrics fetch error: ${e.message}`);
       return null;
     }
   }
@@ -118,7 +118,7 @@ export class LyricsClient {
         ? data.filter(item => Math.abs((item.duration || 0) - duration) < 5)
         : [];
     } catch (e) {
-      console.debug(`orbit: Lyrics search error: ${e.message}`);
+      console.debug(`dynamic-bar: Lyrics search error: ${e.message}`);
       throw e;
     }
   }

@@ -32,9 +32,9 @@ const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const sameDay = (a, b) =>
     a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-export const OrbitCalendar = GObject.registerClass({
+export const DynamicBarCalendar = GObject.registerClass({
     Signals: { 'updated': {} },
-}, class OrbitCalendar extends GObject.Object {
+}, class DynamicBarCalendar extends GObject.Object {
     _init() {
         super._init();
         this._events = [];
@@ -59,7 +59,7 @@ export const OrbitCalendar = GObject.registerClass({
             });
             if (this._proxy.g_name_owner) this._requestRange();
         } catch (e) {
-            console.debug(`orbit: calendar start failed: ${e.message}`);
+            console.debug(`dynamic-bar: calendar start failed: ${e.message}`);
         }
     }
 
@@ -83,7 +83,7 @@ export const OrbitCalendar = GObject.registerClass({
             this._proxy.SetTimeRangeRemote(since, until, true, (_r, err) => {
                 if (!err) this._pull();
             });
-        } catch (e) { console.debug(`orbit: SetTimeRange failed: ${e.message}`); }
+        } catch (e) { console.debug(`dynamic-bar: SetTimeRange failed: ${e.message}`); }
     }
 
     shiftDays(n) {
@@ -134,49 +134,49 @@ export const OrbitCalendar = GObject.registerClass({
     }
 
     render() {
-        const box = new St.BoxLayout({ style_class: 'orbit-cal', vertical: true });
+        const box = new St.BoxLayout({ style_class: 'dynamic-bar-cal', vertical: true });
 
         const today = new Date();
         const anchor = this._anchor;
 
-        const header = new St.BoxLayout({ style_class: 'orbit-cal-header' });
+        const header = new St.BoxLayout({ style_class: 'dynamic-bar-cal-header' });
 
         const monthCol = new St.BoxLayout({ vertical: true, y_align: Clutter.ActorAlign.CENTER });
         monthCol.add_child(new St.Label({
-            style_class: 'orbit-cal-month', text: MONTHS[anchor.getMonth()] }));
+            style_class: 'dynamic-bar-cal-month', text: MONTHS[anchor.getMonth()] }));
         monthCol.add_child(new St.Label({
-            style_class: 'orbit-cal-year', text: `${anchor.getFullYear()}` }));
+            style_class: 'dynamic-bar-cal-year', text: `${anchor.getFullYear()}` }));
         header.add_child(monthCol);
         header.add_child(new St.Widget({ x_expand: true }));
 
-        const nav = new St.BoxLayout({ style_class: 'orbit-cal-nav' });
+        const nav = new St.BoxLayout({ style_class: 'dynamic-bar-cal-nav' });
 
-        const prev = new St.Button({ style_class: 'orbit-cal-navbtn', can_focus: true });
+        const prev = new St.Button({ style_class: 'dynamic-bar-cal-navbtn', can_focus: true });
         prev.set_child(new St.Icon({ icon_name: 'pan-start-symbolic', icon_size: 14 }));
         prev.connect('clicked', () => this.shiftDays(-1));
         nav.add_child(prev);
 
         const sel = this._selected;
-        const strip = new St.BoxLayout({ style_class: 'orbit-cal-strip', reactive: true });
+        const strip = new St.BoxLayout({ style_class: 'dynamic-bar-cal-strip', reactive: true });
         for (let i = 0; i < 3; i++) {
             const d = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + i);
             const isToday = sameDay(d, today);
             const isSel = sameDay(d, sel);
 
-            const cell = new St.Button({ style_class: 'orbit-cal-cell', can_focus: true });
+            const cell = new St.Button({ style_class: 'dynamic-bar-cal-cell', can_focus: true });
             const col = new St.BoxLayout({ vertical: true, x_align: Clutter.ActorAlign.CENTER });
             col.add_child(new St.Label({
-                style_class: isToday ? 'orbit-cal-wd today' : 'orbit-cal-wd',
+                style_class: isToday ? 'dynamic-bar-cal-wd today' : 'dynamic-bar-cal-wd',
                 text: WEEKDAYS[d.getDay()],
                 x_align: Clutter.ActorAlign.CENTER,
             }));
 
-            let discClass = 'orbit-cal-disc';
+            let discClass = 'dynamic-bar-cal-disc';
             if (isToday) discClass += ' today';
             else if (isSel) discClass += ' sel';
             const disc = new St.Bin({ style_class: discClass, x_align: Clutter.ActorAlign.CENTER });
             disc.set_size(28, 28);
-            const num = new St.Label({ style_class: 'orbit-cal-num', text: `${d.getDate()}` });
+            const num = new St.Label({ style_class: 'dynamic-bar-cal-num', text: `${d.getDate()}` });
             num.clutter_text.set_line_alignment(Pango.Alignment.CENTER);
             disc.set_child(num);
             col.add_child(disc);
@@ -198,7 +198,7 @@ export const OrbitCalendar = GObject.registerClass({
         });
         nav.add_child(strip);
 
-        const next = new St.Button({ style_class: 'orbit-cal-navbtn', can_focus: true });
+        const next = new St.Button({ style_class: 'dynamic-bar-cal-navbtn', can_focus: true });
         next.set_child(new St.Icon({ icon_name: 'pan-end-symbolic', icon_size: 14 }));
         next.connect('clicked', () => this.shiftDays(1));
         nav.add_child(next);
@@ -207,16 +207,16 @@ export const OrbitCalendar = GObject.registerClass({
         box.add_child(header);
 
         const scroll = new St.ScrollView({
-            style_class: 'orbit-cal-scroll', x_expand: true, y_expand: true,
+            style_class: 'dynamic-bar-cal-scroll', x_expand: true, y_expand: true,
             hscrollbar_policy: St.PolicyType.NEVER,
             vscrollbar_policy: St.PolicyType.AUTOMATIC,
         });
-        const list = new St.BoxLayout({ style_class: 'orbit-cal-events', vertical: true, x_expand: true });
+        const list = new St.BoxLayout({ style_class: 'dynamic-bar-cal-events', vertical: true, x_expand: true });
 
         const events = this._eventsForDay(sel);
         if (events.length === 0) {
             list.add_child(new St.Label({
-                style_class: 'orbit-cal-empty',
+                style_class: 'dynamic-bar-cal-empty',
                 text: sameDay(sel, today) ? 'No events today' : 'No events',
             }));
         } else {
@@ -228,31 +228,31 @@ export const OrbitCalendar = GObject.registerClass({
     }
 
     _eventRow(ev) {
-        const row = new St.BoxLayout({ style_class: 'orbit-cal-event' });
+        const row = new St.BoxLayout({ style_class: 'dynamic-bar-cal-event' });
 
         const timeBox = new St.BoxLayout({
-            style_class: 'orbit-cal-time', vertical: true,
+            style_class: 'dynamic-bar-cal-time', vertical: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
         if (ev.allDay) {
-            timeBox.add_child(new St.Label({ style_class: 'orbit-cal-time-main', text: 'All-day' }));
+            timeBox.add_child(new St.Label({ style_class: 'dynamic-bar-cal-time-main', text: 'All-day' }));
         } else {
             timeBox.add_child(new St.Label({
-                style_class: 'orbit-cal-time-main', text: this._fmtTime(ev.start) }));
+                style_class: 'dynamic-bar-cal-time-main', text: this._fmtTime(ev.start) }));
             timeBox.add_child(new St.Label({
-                style_class: 'orbit-cal-time-sub', text: this._fmtTime(ev.end) }));
+                style_class: 'dynamic-bar-cal-time-sub', text: this._fmtTime(ev.end) }));
         }
         row.add_child(timeBox);
 
         row.add_child(new St.Icon({
-            style_class: 'orbit-cal-check',
+            style_class: 'dynamic-bar-cal-check',
             icon_name: 'emblem-ok-symbolic',
             icon_size: 14,
             y_align: Clutter.ActorAlign.CENTER,
         }));
 
         const title = new St.Label({
-            style_class: 'orbit-cal-title', text: ev.summary || '(no title)',
+            style_class: 'dynamic-bar-cal-title', text: ev.summary || '(no title)',
             y_align: Clutter.ActorAlign.CENTER,
         });
         title.clutter_text.set_line_wrap(true);

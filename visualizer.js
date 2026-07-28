@@ -34,7 +34,7 @@ export class SharedVisualizerEngine {
         if (this._cavaProcess) return;
         try {
             if (!GLib.find_program_in_path('cava')) return;
-            const tmp = `${GLib.get_tmp_dir()}/orbit-cava-${GLib.get_monotonic_time()}`;
+            const tmp = `${GLib.get_tmp_dir()}/dynamic-bar-cava-${GLib.get_monotonic_time()}`;
             const cfg =
                 `[general]\nbars = ${this._fixedBarCount}\nframerate = 60\nautosens = 1\n` +
                 `lower_cutoff_freq = 50\nhigher_cutoff_freq = 8000\n` +
@@ -54,7 +54,7 @@ export class SharedVisualizerEngine {
             this._cavaProcess = true;
             this._read();
         } catch (e) {
-            console.error('[Orbit] cava: ' + e.message);
+            console.error('[dynamic-bar] cava: ' + e.message);
         }
     }
 
@@ -125,8 +125,8 @@ export class SharedVisualizerEngine {
     }
 }
 
-export const OrbitVisualizer = GObject.registerClass(
-class OrbitVisualizer extends St.DrawingArea {
+export const DynamicBarVisualizer = GObject.registerClass(
+class DynamicBarVisualizer extends St.DrawingArea {
     _init(settings) {
         super._init({ y_expand: true, x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.FILL });
         this._settings = settings;

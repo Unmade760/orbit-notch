@@ -4,7 +4,7 @@ import Gio from 'gi://Gio';
 export const BUILTIN_THEMES = [
     {
         id: 'notch',
-        name: 'Orbit',
+        name: 'dynamic-bar',
         fill: '#000000',
     },
     {
@@ -22,7 +22,7 @@ export const BUILTIN_THEMES = [
     },
 ];
 
-const THEME_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), 'orbit', 'themes']);
+const THEME_DIR = GLib.build_filenamev([GLib.get_user_config_dir(), 'dynamic-bar', 'themes']);
 
 export function parseFill(v, fb = [0, 0, 0, 1]) {
     try {

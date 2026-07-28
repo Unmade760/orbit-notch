@@ -26,21 +26,22 @@ function unpack(v) {
     return v;
 }
 
-export const OrbitMediaController = GObject.registerClass({
+export const DynamicBarMediaController = GObject.registerClass({
     Signals: { 'changed': {} },
-}, class OrbitMediaController extends GObject.Object {
+}, class DynamicBarMediaController extends GObject.Object {
     _init(settings) {
         super._init();
         this._settings = settings;
         this._proxies = new Map();
         this._lastActionTime = 0;
         this._lastWinnerName = null;
+        this._pinnedName = null;
         this._artCache = new Map();
         this._artMeta = new Map();
         this._cancellable = new Gio.Cancellable();
 
         this._soup = new Soup.Session();
-        this._artDir = GLib.build_filenamev([GLib.get_user_cache_dir(), 'orbit', 'art']);
+        this._artDir = GLib.build_filenamev([GLib.get_user_cache_dir(), 'dynamic-bar', 'art']);
         GLib.mkdir_with_parents(this._artDir, 0o755);
 
         const nodeInfo = Gio.DBusNodeInfo.new_for_xml(MPRIS_IFACE);
@@ -137,7 +138,24 @@ export const OrbitMediaController = GObject.registerClass({
 
                 this._proxies.set(name, p);
                 this._syncPosition(p);
+                this._fetchIdentity(p);
                 this.emit('changed');
+            });
+    }
+
+    _fetchIdentity(p) {
+        if (!this._connection) return;
+        this._connection.call(
+            p._busName, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties',
+            'GetAll', new GLib.Variant('(s)', ['org.mpris.MediaPlayer2']),
+            null, Gio.DBusCallFlags.NONE, -1, this._cancellable,
+            (conn, res) => {
+                try {
+                    const props = conn.call_finish(res).deepUnpack()[0];
+                    if (props.Identity) p._identity = unpack(props.Identity);
+                    if (props.DesktopEntry) p._desktopEntry = unpack(props.DesktopEntry);
+                    this.emit('changed');
+                } catch (e) {  }
             });
     }
 
@@ -147,6 +165,7 @@ export const OrbitMediaController = GObject.registerClass({
         if (p._propId) p.disconnect(p._propId);
         if (p._seekedId) p.disconnectSignal(p._seekedId);
         this._proxies.delete(name);
+        if (this._pinnedName === name) this._pinnedName = null;
     }
 
     _syncPosition(p) {
@@ -170,6 +189,14 @@ export const OrbitMediaController = GObject.registerClass({
         const arr = [...this._proxies.values()];
         if (arr.length === 0) return null;
 
+        if (this._pinnedName) {
+            const pinned = arr.find(p => p._busName === this._pinnedName);
+            if (pinned) {
+                this._lastWinnerName = pinned._busName;
+                return pinned;
+            }
+        }
+
         if (Date.now() - this._lastActionTime < 3000 && this._lastWinnerName) {
             const locked = arr.find(p => p._busName === this._lastWinnerName);
             if (locked) return locked;
@@ -191,6 +218,33 @@ export const OrbitMediaController = GObject.registerClass({
         if (scored[0].score <= 0) return null;
         this._lastWinnerName = scored[0].p._busName;
         return scored[0].p;
+    }
+
+    get pinnedPlayer() { return this._pinnedName; }
+
+    selectPlayer(busName) {
+        this._pinnedName = busName || null;
+        this.emit('changed');
+    }
+
+    getPlayers() {
+        const active = this.getActivePlayer();
+        return [...this._proxies.values()].map(p => {
+            let title = '';
+            try {
+                const m = p.Metadata ? unpack(p.Metadata) : null;
+                if (m && m['xesam:title']) title = unpack(m['xesam:title']) || '';
+            } catch (e) {}
+            return {
+                busName: p._busName,
+                identity: p._identity ||
+                    p._busName.replace('org.mpris.MediaPlayer2.', '').split('.')[0],
+                desktopEntry: p._desktopEntry || '',
+                status: p.PlaybackStatus || 'Stopped',
+                title,
+                isActive: p === active,
+            };
+        });
     }
 
     getState() {

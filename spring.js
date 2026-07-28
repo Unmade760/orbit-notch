@@ -23,10 +23,12 @@ export const SPRINGS = {
     hint:  { response: 0.34, damping: 1.00, duration: 340 },
 
     peek:  { response: 0.40, damping: 0.88, duration: 500 },
+
+    snap:  { response: 0.42, damping: 0.82, duration: 480 },
 };
 
-export const OrbitSpringAnimator = GObject.registerClass(
-class OrbitSpringAnimator extends GObject.Object {
+export const DynamicBarSpringAnimator = GObject.registerClass(
+class DynamicBarSpringAnimator extends GObject.Object {
     _init(actor) {
         super._init();
         this._actor = actor;
