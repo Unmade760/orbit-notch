@@ -14,10 +14,12 @@ export class Notifications {
 
         this._notch = new DynamicBarNotch(
             this._settings, this._media, openPreferences, trayActor, workspacesActor);
-        Main.layoutManager.addTopChrome(this._notch, {
-            trackFullscreen: true,
-            affectsStruts: false,
-        });
+
+        // Phase 1: free-floating root on the UI group (not top-panel chrome).
+        const uiGroup = Main.layoutManager.uiGroup || Main.uiGroup;
+        uiGroup.add_child(this._notch);
+        uiGroup.set_child_above_sibling(this._notch, null);
+        this._uiGroup = uiGroup;
 
         this._applyBannerBlock();
         this._notifToggleId = this._settings.connect('changed::enable-notifications',
@@ -25,7 +27,17 @@ export class Notifications {
 
         this._place();
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._place());
-        this._panelAllocId = Main.panel.connect('notify::height', () => this._place());
+        // Keep above most UI after overview / chrome reshuffles.
+        this._overviewId = Main.overview?.connect?.('showing', () => this._raiseNotch()) || 0;
+        this._overviewHiddenId = Main.overview?.connect?.('hidden', () => this._raiseNotch()) || 0;
+    }
+
+    _raiseNotch() {
+        if (!this._notch || !this._uiGroup)
+            return;
+        try {
+            this._uiGroup.set_child_above_sibling(this._notch, null);
+        } catch (e) {}
     }
 
     _applyBannerBlock() {
@@ -46,9 +58,7 @@ export class Notifications {
         if (!monitor)
             return;
         this._notch.setMonitor(monitor);
-        const panelH = Main.panel.height || Main.layoutManager.panelBox.height;
-        if (panelH > 0)
-            this._notch.setPanelHeight(panelH);
+        this._raiseNotch();
     }
 
     /** Forward tray/clock popup hold so the island does not collapse. */
@@ -69,9 +79,13 @@ export class Notifications {
             Main.layoutManager.disconnect(this._monitorsId);
             this._monitorsId = 0;
         }
-        if (this._panelAllocId) {
-            Main.panel.disconnect(this._panelAllocId);
-            this._panelAllocId = 0;
+        if (this._overviewId) {
+            try { Main.overview.disconnect(this._overviewId); } catch (e) {}
+            this._overviewId = 0;
+        }
+        if (this._overviewHiddenId) {
+            try { Main.overview.disconnect(this._overviewHiddenId); } catch (e) {}
+            this._overviewHiddenId = 0;
         }
         if (this._notifToggleId) {
             this._settings.disconnect(this._notifToggleId);
@@ -85,10 +99,16 @@ export class Notifications {
         if (this._notch) {
             // Belt-and-suspenders if releaseSharedActors() was not called first.
             this._notch.releaseSharedActors?.();
-            Main.layoutManager.removeChrome(this._notch);
+            this._notch.teardownFloating?.();
+            try {
+                const parent = this._notch.get_parent();
+                if (parent)
+                    parent.remove_child(this._notch);
+            } catch (e) {}
             this._notch.destroy();
             this._notch = null;
         }
+        this._uiGroup = null;
         if (this._media) {
             this._media.stop();
             this._media = null;

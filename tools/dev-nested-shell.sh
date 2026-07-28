@@ -38,6 +38,9 @@ rm -f "$XDG_RUNTIME_DIR/gnome-shell-disable-extensions"
 export LIBGL_ALWAYS_SOFTWARE=1
 export GALLIUM_DRIVER=llvmpipe
 export NO_AT_BRIDGE=1
+# Ambient GSETTINGS_SCHEMA_DIR (e.g. pointing only at the extension schemas/)
+# hides system schemas like org.gnome.shell and aborts shell startup.
+unset GSETTINGS_SCHEMA_DIR
 
 # --- 0. Pick shell mode based on GNOME version ---
 SHELL_MAJOR="$(gnome-shell --version 2>/dev/null | grep -oE '[0-9]+' | head -1)"
@@ -123,5 +126,15 @@ dbus-run-session -- bash -c '
   echo "=== extension info ==="
   gnome-extensions info '"$UUID"'
   echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"
+  # Phase 1 floating geometry: confirm schema keys exist and extension stayed ACTIVE
+  echo "=== phase1 geometry schema ==="
+  export GSETTINGS_SCHEMA_DIR="'"$REPO_DIR"'/schemas"
+  gsettings get org.gnome.shell.extensions.dynamic-bar snap-edge || true
+  gsettings get org.gnome.shell.extensions.dynamic-bar pill-x || true
+  gsettings get org.gnome.shell.extensions.dynamic-bar pill-y || true
+  gsettings get org.gnome.shell.extensions.dynamic-bar snap-to-edges || true
+  gsettings get org.gnome.shell.extensions.dynamic-bar side-edge-orientation || true
+  gsettings get org.gnome.shell.extensions.dynamic-bar snap-radius || true
+  gsettings get org.gnome.shell.extensions.dynamic-bar edge-corner-style || true
   wait $SHELL_PID
 '

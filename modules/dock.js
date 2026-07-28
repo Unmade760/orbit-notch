@@ -578,6 +578,9 @@ export class Dock {
             y_align: Clutter.ActorAlign.CENTER,
         });
         this._workspacesShell.set_child(this._workspacesBox);
+        // Notch holds the shell actor; expose orientation helper on it.
+        this._workspacesShell.setWorkspacesVertical =
+            vertical => this.setWorkspacesVertical(vertical);
         this._appsBox = new St.BoxLayout({
             style_class: 'dynamic-bar-dock-apps',
             reactive: true,
@@ -656,6 +659,22 @@ export class Dock {
     /** Workspace capsule — notch mounts this into the closed pill / open header. */
     getWorkspacesActor() {
         return this._workspacesShell;
+    }
+
+    /**
+     * Stack workspace dots vertically for left/right vertical morph idle.
+     * @param {boolean} vertical
+     */
+    setWorkspacesVertical(vertical) {
+        if (!this._workspacesBox)
+            return;
+        this._workspacesBox.vertical = !!vertical;
+        if (this._workspacesShell) {
+            if (vertical)
+                this._workspacesShell.add_style_class_name('vertical');
+            else
+                this._workspacesShell.remove_style_class_name('vertical');
+        }
     }
 
     /** CSS :hover on the Bin misses when the pointer is on a child dot. */

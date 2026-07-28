@@ -67,7 +67,64 @@
       <default>0</default>
       <range min="0" max="128"/>
       <summary>Edge distance</summary>
-      <description>Gap between the top edge of the monitor and the notch, in pixels. At 0 the notch sits flush against the edge with square top corners; any other value detaches it into a fully-rounded floating pill.</description>
+      <description>Gap between the snapped screen edge and the pill, in pixels. At 0 the pill sits flush against the edge (square corners on the attached side for the top edge); any other value detaches it into a fully-rounded floating pill.</description>
+    </key>
+
+    <key name="pill-x" type="i">
+      <default>-1</default>
+      <summary>Pill X position</summary>
+      <description>Last dragged X coordinate of the pill (top-left), in pixels of the stage. -1 means use the default centered position on the snapped edge.</description>
+    </key>
+
+    <key name="pill-y" type="i">
+      <default>-1</default>
+      <summary>Pill Y position</summary>
+      <description>Last dragged Y coordinate of the pill (top-left), in pixels of the stage. -1 means use the default centered position on the snapped edge.</description>
+    </key>
+
+    <key name="snap-edge" type="s">
+      <choices>
+        <choice value="top"/>
+        <choice value="bottom"/>
+        <choice value="left"/>
+        <choice value="right"/>
+      </choices>
+      <default>'top'</default>
+      <summary>Snapped screen edge</summary>
+      <description>Which monitor edge the free-floating pill is snapped against. Expansion grows inward from this edge.</description>
+    </key>
+
+    <key name="snap-to-edges" type="b">
+      <default>true</default>
+      <summary>Snap to edges</summary>
+      <description>When on, releasing a drag snaps the pill flush against the nearest monitor edge. When off, the pill stays free-floating where it was dropped.</description>
+    </key>
+
+    <key name="side-edge-orientation" type="s">
+      <choices>
+        <choice value="vertical"/>
+        <choice value="flat"/>
+      </choices>
+      <default>'flat'</default>
+      <summary>Left/right edge orientation</summary>
+      <description>When snapped to the left or right edge: 'flat' keeps the normal horizontal pill (default); 'vertical' uses a tall thickness×length capsule that morphs open from the edge (no rotation).</description>
+    </key>
+
+    <key name="snap-radius" type="i">
+      <default>120</default>
+      <range min="0" max="400"/>
+      <summary>Snap radius</summary>
+      <description>Maximum distance from a monitor edge (in pixels) at which releasing a drag will magnetically snap flush. Outside this radius the pill stays where dropped. 0 disables magnetic snap even when snap-to-edges is on.</description>
+    </key>
+
+    <key name="edge-corner-style" type="s">
+      <choices>
+        <choice value="attached"/>
+        <choice value="pill"/>
+      </choices>
+      <default>'pill'</default>
+      <summary>Edge corner style</summary>
+      <description>'pill' uses fully rounded capsule corners. 'attached' squares the corners on the snapped side (connected to the screen edge) and rounds the inward side.</description>
     </key>
 
     <key name="autohide" type="b">

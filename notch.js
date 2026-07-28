@@ -24,6 +24,17 @@ import { DynamicBarShelf } from './shelf.js';
 import { buildPinnedAppsBody } from './modules/dock.js';
 import { buildQuickSettingsBody } from './modules/quickSettings.js';
 import { DynamicBarClipboard, buildClipboardBody } from './modules/clipboard.js';
+import {
+    normalizeSnapEdge,
+    positionForSize,
+    resolveDragRelease,
+    autohideTranslation,
+    settleTransform,
+    clampToMonitor,
+    useVerticalSideLayout,
+    nearestEdge,
+    collapsedCornerRadii,
+} from './modules/geometry.js';
 import { LyricsClient } from './lyricsClient.js';
 import { DynamicBarLyricsWidget } from './lyricsWidget.js';
 
@@ -67,6 +78,21 @@ class DynamicBarNotch extends St.Widget {
         this._rBottom = RADIUS.closed.bottom;
         this._accent = null;
 
+        // Free-floating geometry (Phase 1)
+        this._snapEdge = normalizeSnapEdge(settings.get_string('snap-edge'));
+        this._anchorCenterX = 0;
+        this._anchorCenterY = 0;
+        this._anchorsReady = false;
+        this._dragging = false;
+        this._didDrag = false;
+        this._dragAction = null;
+        this._dragIds = [];
+        this._posAnim = null;
+        this._snapSaveId = 0;
+        this._suppressSettingsReload = false;
+        this._orientationSettled = true;
+        this._grabSafetyId = 0;
+
         this._expMode = 'home';
         this._openTimer = 0;
         this._hinting = false;
@@ -93,6 +119,16 @@ class DynamicBarNotch extends St.Widget {
             'open-height', 'notif-width', 'lyrics-width', 'edge-distance',
             'radius-closed', 'radius-pill', 'radius-open']
             .map(k => settings.connect(`changed::${k}`, () => this._onSizesChanged()));
+        this._posSettingIds = ['pill-x', 'pill-y', 'snap-edge', 'snap-to-edges',
+            'side-edge-orientation', 'snap-radius', 'edge-corner-style']
+            .map(k => settings.connect(`changed::${k}`, () => {
+                if (this._dragging || this._suppressSettingsReload)
+                    return;
+                this._loadPositionFromSettings();
+                this._syncVerticalMorphSize();
+                this._updateSideOrientation(true);
+                this._shape?.queue_repaint?.();
+            }));
 
         this._lyricsClient = new LyricsClient();
         this._lyrics = null;
@@ -102,6 +138,9 @@ class DynamicBarNotch extends St.Widget {
         this._trackKey = null;
 
         this._anim = new DynamicBarSpringAnimator(this);
+        this._posAnim = new DynamicBarSpringAnimator(this);
+
+        this._setupDrag();
 
         this._calendar = new DynamicBarCalendar();
         this._calendar.start();
@@ -157,8 +196,9 @@ class DynamicBarNotch extends St.Widget {
         this._updateBattery();
         this._renderCalendar();
 
-        this.set_size(this._cw, this._ch);
-        this._applyGeom(this._cw, this._ch);
+        this._loadPositionFromSettings();
+        this._syncVerticalMorphSize(true);
+        this._updateSideOrientation(true);
 
         this._autohideId = settings.connect('changed::autohide', () => this._syncAutohide());
 
@@ -166,6 +206,9 @@ class DynamicBarNotch extends St.Widget {
         this._hoverId = this.connect('notify::hover', () => this._onHover());
         this.connect('motion-event', () => {
             this._syncWorkspacesHoverStyle();
+            // Never expand while a drag is pending or in progress.
+            if (this._dragging || this._dragPending || this._didDrag)
+                return Clutter.EVENT_PROPAGATE;
             // Hover stays true when moving workspace capsule → rest of bar, so
             // notify::hover never re-fires. Drive open/suppress from motion.
             if (this.hover && !this._open && this._settings.get_boolean('open-on-hover')) {
@@ -179,7 +222,23 @@ class DynamicBarNotch extends St.Widget {
             }
             return Clutter.EVENT_PROPAGATE;
         });
-        this.connect('button-press-event', () => this._onClick());
+        this.connect('button-press-event', (_a, event) => {
+            this._didDrag = false;
+            if (event.get_button() === Clutter.BUTTON_PRIMARY) {
+                // Cancel any pending hover-open before we know if this is a drag.
+                this._clearOpenTimer();
+                this._retractHint();
+                this._beginDragTracking(event);
+            }
+            return Clutter.EVENT_PROPAGATE;
+        });
+        this.connect('button-release-event', (_a, event) => {
+            if (this._dragging || this._didDrag)
+                return Clutter.EVENT_PROPAGATE;
+            if (event.get_button() !== Clutter.BUTTON_PRIMARY)
+                return Clutter.EVENT_PROPAGATE;
+            return this._onClick();
+        });
         this._mediaId = this._media.connect('changed', () => this._onMediaChanged());
         this._watchWorkspacesHover();
 
@@ -196,7 +255,13 @@ class DynamicBarNotch extends St.Widget {
         this._onMediaChanged();
     }
 
-    setMonitor(monitor) { this._monitor = monitor; this._reposition(); this._syncAutohide(); }
+    setMonitor(monitor) {
+        this._monitor = monitor;
+        this._loadPositionFromSettings();
+        this._syncVerticalMorphSize(true);
+        this._updateSideOrientation(true);
+        this._syncAutohide();
+    }
 
     /**
      * Pin the island open while an external popup (tray / clock menu) is up.
@@ -224,13 +289,16 @@ class DynamicBarNotch extends St.Widget {
 
     /** @returns {boolean} */
     _interactionPinned() {
-        return !!(this._menuHold || this._playerPickerOpen);
+        return !!(this._menuHold || this._playerPickerOpen || this._dragging);
     }
 
-    setPanelHeight(h) {
-        if (h <= 0 || h === this._baseCh) return;
-        this._baseCh = h;
-        this._refreshClosedSize();
+    /**
+     * Panel-height coupling is disabled for the free-floating pill — collapsed
+     * height comes from the closed-height setting.
+     * @param {number} _h
+     */
+    setPanelHeight(_h) {
+        // no-op (Phase 1 free-float)
     }
 
     _lyricsActive() {
@@ -252,8 +320,13 @@ class DynamicBarNotch extends St.Widget {
         this._cw = active ? this._lyrW : this._baseCw;
         this._ch = active ? LYR_H : this._baseCh;
         if (this._open) this._animateGeom(this._openW, this._openH, SPRINGS.open);
-        else if (this._peeking) this._animateGeom(this._notifW, Math.max(this._ch, NOTIF_H), SPRINGS.peek);
-        else this._animateGeom(this._cw, this._ch, SPRINGS.close);
+        else if (this._peeking) {
+            const c = this._collapsedAlloc();
+            this._animateGeom(this._notifW, Math.max(c.h, NOTIF_H), SPRINGS.peek);
+        } else {
+            const c = this._collapsedAlloc();
+            this._animateGeom(c.w, c.h, SPRINGS.close);
+        }
     }
 
     _refreshClosedSize() {
@@ -263,10 +336,8 @@ class DynamicBarNotch extends St.Widget {
         if (w === this._cw && h === this._ch) return;
         this._cw = w;
         this._ch = h;
-        if (!this._open) {
-            this.set_size(this._cw, this._ch);
-            this._applyGeom(this._cw, this._ch);
-        }
+        if (!this._open && !this._peeking)
+            this._syncVerticalMorphSize(true);
     }
 
     _applyTheme() {
@@ -450,6 +521,16 @@ class DynamicBarNotch extends St.Widget {
     }
 
     _buildClosedLayer() {
+        // Unclipped host: BinLayout would clamp a cw×ch strip inside the
+        // thickness×length capsule and slice the sideways idle chrome.
+        this._closedHost = new St.Widget({
+            x_expand: true,
+            y_expand: true,
+            x_align: Clutter.ActorAlign.FILL,
+            y_align: Clutter.ActorAlign.FILL,
+            clip_to_allocation: false,
+            layout_manager: new Clutter.FixedLayout(),
+        });
         this._closedLayer = new St.BoxLayout({
             style_class: 'dynamic-bar-closed',
             x_expand: true, y_expand: true,
@@ -476,22 +557,35 @@ class DynamicBarNotch extends St.Widget {
         });
         this._closedLayer.add_child(this._closedWsHost);
 
-        this._closedLayer.add_child(new St.Widget({ x_expand: true }));
+        this._closedSpacer1 = new St.Widget({ x_expand: true, y_expand: false });
+        this._closedLayer.add_child(this._closedSpacer1);
         this._closedTime = new St.Label({
             style_class: 'dynamic-bar-closed-time', y_align: Clutter.ActorAlign.CENTER });
         this._closedLayer.add_child(this._closedTime);
-        this._closedLayer.add_child(new St.Widget({ x_expand: true }));
+        this._closedSpacer2 = new St.Widget({ x_expand: true, y_expand: false });
+        this._closedLayer.add_child(this._closedSpacer2);
         this._updateDateTime();
 
         this._vis = new DynamicBarVisualizer(this._settings);
         this._closedLayer.add_child(this._vis);
-        this.add_child(this._closedLayer);
+        this._closedHost.add_child(this._closedLayer);
+        this.add_child(this._closedHost);
 
         this._buildLyricsLayer();
         this._mountWorkspaces(false);
+        this._syncClosedVerticalLayout();
     }
 
     _buildLyricsLayer() {
+        this._lyricsHost = new St.Widget({
+            x_expand: true,
+            y_expand: true,
+            x_align: Clutter.ActorAlign.FILL,
+            y_align: Clutter.ActorAlign.FILL,
+            clip_to_allocation: false,
+            reactive: false,
+            layout_manager: new Clutter.FixedLayout(),
+        });
         this._lyricsLayer = new St.BoxLayout({
             style_class: 'dynamic-bar-lyr', opacity: 0, reactive: false,
             x_expand: true, y_expand: true,
@@ -516,7 +610,8 @@ class DynamicBarNotch extends St.Widget {
         this._lyricsVis.set_height(20);
         this._lyricsLayer.add_child(this._lyricsVis);
 
-        this.add_child(this._lyricsLayer);
+        this._lyricsHost.add_child(this._lyricsLayer);
+        this.add_child(this._lyricsHost);
     }
 
     _buildOpenLayer() {
@@ -1509,16 +1604,20 @@ class DynamicBarNotch extends St.Widget {
     _showPeek(item) {
         if (!this._settings.get_boolean('enable-notifications')) return;
         if (!this._dndSettings.get_boolean('show-banners')) return;
-        if (this._open) return;
+        if (this._open || this._dragging) return;
         this._renderPeek(item);
         this._peekItem = item;
         this._expMode = 'notif';
         this._peeking = true;
+        this._orientationSettled = false;
+        this._updateSideOrientation(false);
+        this._setDragEnabled(false);
         this._hinting = false;
         this._clearHideTimer();
         this._syncAutohide();
         this._clearPeekTimer();
-        this._animateGeom(this._notifW, Math.max(this._ch, NOTIF_H), SPRINGS.peek);
+        const c = this._collapsedAlloc();
+        this._animateGeom(this._notifW, Math.max(c.h, NOTIF_H), SPRINGS.peek);
         const secs = Math.max(1, this._settings.get_int('notif-peek-seconds'));
         this._peekTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, secs, () => {
             if (this._destroyed) {
@@ -1535,8 +1634,16 @@ class DynamicBarNotch extends St.Widget {
     _collapsePeek() {
         if (!this._peeking) return;
         this._peeking = false;
-        this._animateGeom(this._cw, this._ch, SPRINGS.close, () => {
+        this._orientationSettled = false;
+        this._updateSideOrientation(false);
+        const c = this._collapsedAlloc();
+        this._animateGeom(c.w, c.h, SPRINGS.close, () => {
             this._expMode = 'home';
+            this._setDragEnabled(true);
+            this._orientationSettled = true;
+            this._applyGeom(c.w, c.h);
+            this._updateSideOrientation(true);
+            this._mountWorkspaces(false);
             this._syncAutohide();
         });
     }
@@ -1576,28 +1683,46 @@ class DynamicBarNotch extends St.Widget {
         this.set_size(Math.round(w), Math.round(h));
         this._reposition();
 
-        const span = Math.max(1, this._openW - this._cw);
-        const openFrac = clamp01((w - this._cw) / span);
+        const closed = this._collapsedAlloc();
+        const span = Math.max(1, this._openW - closed.w);
+        const openFrac = clamp01((w - closed.w) / span);
         this._openFrac = openFrac;
 
-        // corner radii: attached mode keeps square top corners; detached from
-        // the edge the closed notch becomes a rounded pill and the open panel
-        // gets symmetric corners. Clamp before lerping so the pill's large
-        // default radius doesn't dominate the whole open animation.
-        const floating = this._edgeDist > 0;
-        const halfH = this._ch / 2;
-        const cTop = floating ? Math.min(this._radPill, halfH) : RADIUS.closed.top;
-        const cBottom = Math.min(floating ? this._radPill : this._radClosed, halfH);
-        const oTop = floating ? this._radOpen : Math.max(0, this._radOpen - 5);
+        // Corner radii from edge-corner-style (attached vs pill).
+        const halfH = Math.min(closed.w, closed.h) / 2;
+        const style = this._settings.get_string('edge-corner-style');
+        const radii = collapsedCornerRadii(
+            this._snapEdge, style, this._radClosed, this._radPill, halfH);
+        // When edge-distance is 0 and style is attached, force square on the
+        // snapped side for top/bottom (shape has only top/bottom radii).
+        let cTop = radii.top;
+        let cBottom = radii.bottom;
+        if (style === 'attached' && this._edgeDist <= 0) {
+            if (this._snapEdge === 'top') {
+                cTop = 0;
+                cBottom = Math.min(this._radClosed, halfH);
+            } else if (this._snapEdge === 'bottom') {
+                cTop = Math.min(this._radClosed, halfH);
+                cBottom = 0;
+            }
+        }
+        const oTop = (style === 'attached' && this._snapEdge === 'top' && this._edgeDist <= 0)
+            ? Math.max(0, this._radOpen - 5)
+            : this._radOpen;
+        const oBottom = (style === 'attached' && this._snapEdge === 'bottom' && this._edgeDist <= 0)
+            ? Math.max(0, this._radOpen - 5)
+            : this._radOpen;
         this._rTop = lerp(cTop, oTop, openFrac);
-        this._rBottom = lerp(cBottom, this._radOpen, openFrac);
+        this._rBottom = lerp(cBottom, oBottom, openFrac);
         this._shape.queue_repaint();
 
         const home = this._expMode === 'home';
         const fadeIn = clamp01((openFrac - 0.4) / 0.6);
 
-        const peekSpan = Math.max(1, this._notifW - this._cw);
-        const peekFrac = clamp01((w - this._cw) / peekSpan);
+        const peekSpan = Math.max(1, this._notifW - closed.w);
+        const peekFrac = clamp01((w - closed.w) / peekSpan);
+        // Class/layout only — never rotate; morph uses real allocation.
+        this._updateSideOrientation(!this._open && !this._peeking);
         const notifFade = clamp01((peekFrac - 0.25) / 0.75);
 
         const expFrac = home ? openFrac : peekFrac;
@@ -1617,39 +1742,294 @@ class DynamicBarNotch extends St.Widget {
         this._openLayer.reactive = home && openFrac > 0.9;
         if (this._notifLayer) this._settleLayer(this._notifLayer, home ? 0 : notifFade);
         if (this._gradient) this._gradient.opacity = Math.round((home ? fadeIn : 0) * 255);
-        if (this._hidden) this.translation_y = this._autohideTarget();
+        if (this._hidden) {
+            const t = this._autohideTarget();
+            this.translation_x = t.translation_x;
+            this.translation_y = t.translation_y;
+        }
+        // Re-center sideways strip after every size change (hint/close/open).
+        this._syncClosedVerticalLayout();
     }
 
     _settleLayer(layer, f) {
         layer.opacity = Math.round(f * 255);
-        layer.set_pivot_point(0.5, 0.32);
-        const s = lerp(0.955, 1, f);
-        layer.set_scale(s, s);
-        layer.translation_y = lerp(12, 0, f);
+        const t = settleTransform(this._snapEdge, f);
+        layer.set_pivot_point(t.pivot_x, t.pivot_y);
+        layer.set_scale(t.scale, t.scale);
+        layer.translation_x = t.translation_x;
+        layer.translation_y = t.translation_y;
     }
 
+    /**
+     * Place the actor for the current size so expansion grows inward from
+     * the snapped edge (top→down, bottom→up, left→right, right→left).
+     */
     _reposition() {
-        if (!this._monitor) return;
+        if (!this._monitor || this._dragging)
+            return;
+        if (!this._anchorsReady)
+            this._loadPositionFromSettings();
+        if (!this._anchorsReady)
+            return;
+
         const w = this.width;
-        const x = this._monitor.x + Math.round((this._monitor.width - w) / 2);
-        this.set_position(x, this._monitor.y + this._edgeDist);
+        const h = this.height;
+        const snapToEdges = this._settings.get_boolean('snap-to-edges');
+
+        if (!snapToEdges) {
+            const x = Math.round(this._anchorCenterX - w / 2);
+            const y = Math.round(this._anchorCenterY - h / 2);
+            const clamped = clampToMonitor(
+                this._monitor, x, y, w, h, this._edgeDist);
+            this.set_position(clamped.x, clamped.y);
+            return;
+        }
+
+        const pos = positionForSize(
+            this._monitor,
+            this._snapEdge,
+            w,
+            h,
+            this._anchorCenterX,
+            this._anchorCenterY,
+            this._edgeDist,
+        );
+        this.set_position(pos.x, pos.y);
+    }
+
+    /**
+     * Collapsed allocation: vertical morph uses thickness×length (ch×cw);
+     * flat / top / bottom keep logical cw×ch.
+     * @returns {{w: number, h: number}}
+     */
+    _collapsedAlloc() {
+        const w = Math.max(1, this._cw || this._baseCw || 1);
+        const h = Math.max(1, this._ch || this._baseCh || 1);
+        if (this._verticalOrientationEnabled())
+            return { w: h, h: w };
+        return { w, h };
+    }
+
+    /** Apply collapsed allocation (+ optional immediate geom). */
+    _syncVerticalMorphSize(applyNow = false) {
+        if (this._open || this._peeking || this._dragging)
+            return;
+        const c = this._collapsedAlloc();
+        if (applyNow)
+            this._applyGeom(c.w, c.h);
+        else
+            this._animateGeom(c.w, c.h, SPRINGS.close);
+    }
+
+    /** @returns {boolean} Setting + left/right edge want vertical morph. */
+    _verticalOrientationEnabled() {
+        return useVerticalSideLayout(
+            this._settings.get_string('side-edge-orientation'),
+            this._snapEdge,
+            true);
+    }
+
+    /** @returns {boolean} Collapsed (or hinting) vertical morph layout. */
+    _isVerticalSide() {
+        return this._verticalOrientationEnabled() && !this._open && !this._peeking;
+    }
+
+    /**
+     * Toggle vertical-side class + closed content layout. Never rotates —
+     * vertical mode is a real thickness×length allocation that morphs open.
+     * @param {boolean} allowSettle when true, may enable vertical class at rest.
+     */
+    _updateSideOrientation(allowSettle = false) {
+        if (this._destroyed)
+            return;
+        this.rotation_angle_z = 0;
+        this.set_pivot_point(0.5, 0.5);
+
+        const wantVertical = this._verticalOrientationEnabled() &&
+            !this._open && !this._peeking;
+
+        if (wantVertical)
+            this.add_style_class_name('vertical-side');
+        else
+            this.remove_style_class_name('vertical-side');
+
+        this._syncClosedVerticalLayout();
+
+        if (allowSettle && wantVertical && this._orientationSettled)
+            this._reposition();
+    }
+
+    /** Orient closed chrome for vertical idle by rotating the horizontal strip. */
+    _syncClosedVerticalLayout() {
+        const vertical = this._isVerticalSide();
+        // Parent clip would slice the pre-rotation cw×ch allocation; disable
+        // only while showing the sideways idle strip (shape still paints inside).
+        this.clip_to_allocation = !vertical;
+
+        this._orientClosedStrip(this._closedLayer, this._closedHost, vertical);
+        this._orientClosedStrip(this._lyricsLayer, this._lyricsHost, vertical);
+
+        if (this._workspacesActor?.setWorkspacesVertical)
+            this._workspacesActor.setWorkspacesVertical(false);
+        else if (this._workspacesActor?._workspacesBox)
+            this._workspacesActor._workspacesBox.vertical = false;
+
+        if (this._closedSpacer1) {
+            this._closedSpacer1.x_expand = true;
+            this._closedSpacer1.y_expand = false;
+        }
+        if (this._closedSpacer2) {
+            this._closedSpacer2.x_expand = true;
+            this._closedSpacer2.y_expand = false;
+        }
+    }
+
+    /**
+     * Keep strip layout horizontal; when vertical, size to cw×ch and rotate ±90°
+     * centered in an unclipped FixedLayout host so the full sideways chrome shows.
+     */
+    _orientClosedStrip(layer, host, vertical) {
+        if (!layer)
+            return;
+        layer.vertical = false;
+        const hostW = Math.max(1, this.width || host?.width || 1);
+        const hostH = Math.max(1, this.height || host?.height || 1);
+
+        if (vertical) {
+            const stripW = Math.max(1, this._cw);
+            const stripH = Math.max(1, this._ch);
+            layer.x_expand = false;
+            layer.y_expand = false;
+            layer.set_size(stripW, stripH);
+            layer.set_position(
+                Math.round((hostW - stripW) / 2),
+                Math.round((hostH - stripH) / 2));
+            layer.set_pivot_point(0.5, 0.5);
+            layer.rotation_angle_z = this._snapEdge === 'right' ? -90 : 90;
+        } else {
+            layer.rotation_angle_z = 0;
+            layer.set_pivot_point(0.5, 0.5);
+            layer.x_expand = true;
+            layer.y_expand = true;
+            layer.set_position(0, 0);
+            layer.set_size(hostW, hostH);
+        }
+    }
+
+    _loadPositionFromSettings() {
+        if (!this._monitor)
+            return;
+        this._snapEdge = normalizeSnapEdge(this._settings.get_string('snap-edge'));
+        const savedX = this._settings.get_int('pill-x');
+        const savedY = this._settings.get_int('pill-y');
+        const { w, h } = this._collapsedAlloc();
+        const snapToEdges = this._settings.get_boolean('snap-to-edges');
+
+        if (savedX < 0 || savedY < 0) {
+            // Default: centered on the top edge (legacy behavior).
+            this._snapEdge = 'top';
+            this._anchorCenterX = this._monitor.x + this._monitor.width / 2;
+            this._anchorCenterY = this._monitor.y + this._edgeDist + h / 2;
+        } else if (!snapToEdges) {
+            const clamped = clampToMonitor(
+                this._monitor, savedX, savedY, w, h, this._edgeDist);
+            this._anchorCenterX = clamped.x + w / 2;
+            this._anchorCenterY = clamped.y + h / 2;
+            this._snapEdge = nearestEdge(
+                this._monitor, clamped.x, clamped.y, w, h, this._edgeDist);
+            this.set_position(clamped.x, clamped.y);
+        } else {
+            this._anchorCenterX = savedX + w / 2;
+            this._anchorCenterY = savedY + h / 2;
+            const pos = positionForSize(
+                this._monitor,
+                this._snapEdge,
+                w,
+                h,
+                this._anchorCenterX,
+                this._anchorCenterY,
+                this._edgeDist,
+            );
+            this._anchorCenterX = pos.x + w / 2;
+            this._anchorCenterY = pos.y + h / 2;
+        }
+        this._anchorsReady = true;
+    }
+
+    _savePositionToSettings() {
+        if (!this._monitor || this._destroyed)
+            return;
+        if (this._snapSaveId) {
+            GLib.Source.remove(this._snapSaveId);
+            this._snapSaveId = 0;
+        }
+        // Coalesce rapid writes; ignore self-triggered changed:: handlers.
+        this._snapSaveId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 80, () => {
+            this._snapSaveId = 0;
+            this._commitPositionToSettings();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _commitPositionToSettings() {
+        if (!this._monitor || this._destroyed)
+            return;
+        const { w, h } = this._collapsedAlloc();
+        const snapToEdges = this._settings.get_boolean('snap-to-edges');
+        let x;
+        let y;
+        if (!snapToEdges) {
+            const clamped = clampToMonitor(
+                this._monitor, this.x, this.y, w, h, this._edgeDist);
+            x = clamped.x;
+            y = clamped.y;
+        } else {
+            const pos = positionForSize(
+                this._monitor,
+                this._snapEdge,
+                w,
+                h,
+                this._anchorCenterX,
+                this._anchorCenterY,
+                this._edgeDist,
+            );
+            x = pos.x;
+            y = pos.y;
+        }
+        this._suppressSettingsReload = true;
+        try {
+            this._settings.set_string('snap-edge', this._snapEdge);
+            this._settings.set_int('pill-x', Math.round(x));
+            this._settings.set_int('pill-y', Math.round(y));
+        } finally {
+            GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this._suppressSettingsReload = false;
+                return GLib.SOURCE_REMOVE;
+            });
+        }
     }
 
     _autohideTarget() {
-        // slide up past the edge, leaving a 3px sliver to catch hover
-        return -(this._edgeDist + this.height - 3);
+        return autohideTranslation(
+            this._snapEdge, this.width, this.height, this._edgeDist, 3);
     }
 
     _syncAutohide() {
         const want = this._settings.get_boolean('autohide') &&
             !this._open && !this._peeking && !this.hover && !this._interactionPinned();
+        const target = this._autohideTarget();
         if (want === this._hidden) {
-            if (want) this.translation_y = this._autohideTarget();
+            if (want) {
+                this.translation_x = target.translation_x;
+                this.translation_y = target.translation_y;
+            }
             return;
         }
         this._hidden = want;
+        this.remove_all_transitions();
         this.ease({
-            translation_y: want ? this._autohideTarget() : 0,
+            translation_x: want ? target.translation_x : 0,
+            translation_y: want ? target.translation_y : 0,
             duration: want ? 300 : 180,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
         });
@@ -1690,7 +2070,271 @@ class DynamicBarNotch extends St.Widget {
             () => { this._applyGeom(toW, toH); if (onDone) onDone(); });
     }
 
+    _setupDrag() {
+        // Clutter.DragAction was removed in modern Mutter/Clutter (GNOME 48+).
+        // Drive dragging with a stage captured-event grab after a small threshold.
+        this._dragEnabled = true;
+        this._dragPending = false;
+        // Movement beyond this cancels click/hover expansion (spec: > 5px).
+        this._dragThreshold = 5;
+        this._dragStartPointerX = 0;
+        this._dragStartPointerY = 0;
+        this._dragOrigX = 0;
+        this._dragOrigY = 0;
+        this._stageDragId = 0;
+        this._grabSafetyId = 0;
+    }
+
+    _beginDragTracking(event) {
+        if (this._destroyed || !this._dragEnabled || this._open || this._peeking || this._dragging)
+            return;
+        const [px, py] = event.get_coords();
+        this._dragPending = true;
+        this._didDrag = false;
+        this._dragStartPointerX = px;
+        this._dragStartPointerY = py;
+        this._dragOrigX = this.x;
+        this._dragOrigY = this.y;
+        this._suppressSettingsReload = true;
+        this._ensureStageDragHandler();
+        this._armGrabSafety();
+    }
+
+    _armGrabSafety() {
+        if (this._grabSafetyId) {
+            GLib.Source.remove(this._grabSafetyId);
+            this._grabSafetyId = 0;
+        }
+        // If BUTTON_RELEASE is lost, clear a stuck stage grab after 4s.
+        this._grabSafetyId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 4000, () => {
+            this._grabSafetyId = 0;
+            if (this._dragging || this._dragPending) {
+                this._dragging = false;
+                this._dragPending = false;
+                this._endStageDragHandler();
+                this._suppressSettingsReload = false;
+                this._setDragEnabled(!this._open && !this._peeking);
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _clearGrabSafety() {
+        if (this._grabSafetyId) {
+            GLib.Source.remove(this._grabSafetyId);
+            this._grabSafetyId = 0;
+        }
+    }
+
+    _ensureStageDragHandler() {
+        if (this._stageDragId)
+            return;
+        this._stageDragId = global.stage.connect('captured-event', (_stage, event) => {
+            return this._onStageDragEvent(event);
+        });
+    }
+
+    _onStageDragEvent(event) {
+        if (this._destroyed) {
+            this._endStageDragHandler();
+            return Clutter.EVENT_PROPAGATE;
+        }
+        const type = event.type();
+        if (type === Clutter.EventType.MOTION || type === Clutter.EventType.TOUCH_UPDATE) {
+            if (!this._dragPending && !this._dragging)
+                return Clutter.EVENT_PROPAGATE;
+            const [px, py] = event.get_coords();
+            const dx = px - this._dragStartPointerX;
+            const dy = py - this._dragStartPointerY;
+            if (!this._dragging) {
+                if (Math.hypot(dx, dy) <= this._dragThreshold)
+                    return Clutter.EVENT_PROPAGATE;
+                this._startDragMove();
+            }
+            // Follow pointer only — never geom/settings/springs on the motion path.
+            this.set_position(
+                Math.round(this._dragOrigX + dx),
+                Math.round(this._dragOrigY + dy));
+            return Clutter.EVENT_STOP;
+        }
+        if (type === Clutter.EventType.BUTTON_RELEASE ||
+            type === Clutter.EventType.TOUCH_END ||
+            type === Clutter.EventType.TOUCH_CANCEL) {
+            if (this._dragging) {
+                this._finishDragMove();
+                return Clutter.EVENT_STOP;
+            }
+            this._dragPending = false;
+            this._endStageDragHandler();
+            this._clearGrabSafety();
+            this._suppressSettingsReload = false;
+            return Clutter.EVENT_PROPAGATE;
+        }
+        return Clutter.EVENT_PROPAGATE;
+    }
+
+    _startDragMove() {
+        this._dragging = true;
+        this._didDrag = true;
+        this._dragPending = false;
+        this._orientationSettled = false;
+        this._clearOpenTimer();
+        this._clearCloseTimer();
+        this._retractHint();
+        this._anim.stop();
+        this._posAnim?.stop();
+        this.remove_all_transitions();
+        this.rotation_angle_z = 0;
+        const c = this._collapsedAlloc();
+        if (this._open || this._peeking ||
+            this.width > c.w + 1 || this.height > c.h + 1) {
+            this._open = false;
+            this._peeking = false;
+            this._expMode = 'home';
+            this._releasePinned?.();
+            this._resetToHomeView();
+            this._mountWorkspaces(false);
+            this._stopGradient();
+            this._applyGeom(c.w, c.h);
+            this._dragOrigX = this.x;
+            this._dragOrigY = this.y;
+        }
+        this._updateSideOrientation(true);
+        this._hidden = false;
+        this.translation_x = 0;
+        this.translation_y = 0;
+    }
+
+    _finishDragMove() {
+        this._dragging = false;
+        this._dragPending = false;
+        this._endStageDragHandler();
+        this._clearGrabSafety();
+        this._snapAfterDrag();
+        this._setDragEnabled(!this._open && !this._peeking);
+        // Keep _didDrag true briefly so hover-open cannot fire on the release.
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 280, () => {
+            this._didDrag = false;
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _endStageDragHandler() {
+        if (this._stageDragId) {
+            try { global.stage.disconnect(this._stageDragId); } catch (e) {}
+            this._stageDragId = 0;
+        }
+    }
+
+    _setDragEnabled(enabled) {
+        this._dragEnabled = !!enabled;
+        if (!enabled) {
+            this._dragPending = false;
+            if (!this._dragging)
+                this._endStageDragHandler();
+        }
+    }
+
+    _snapAfterDrag() {
+        if (!this._monitor || this._destroyed)
+            return;
+
+        const w = this.width;
+        const h = this.height;
+        const pointerDx = (this.x - this._dragOrigX);
+        const pointerDy = (this.y - this._dragOrigY);
+        const snapToEdges = this._settings.get_boolean('snap-to-edges');
+        const radius = this._settings.get_int('snap-radius');
+        const orientation = this._settings.get_string('side-edge-orientation');
+
+        let result;
+        if (!snapToEdges || radius <= 0) {
+            const clamped = clampToMonitor(
+                this._monitor, this.x, this.y, w, h, this._edgeDist);
+            const edge = nearestEdge(
+                this._monitor, clamped.x, clamped.y, w, h, this._edgeDist, {
+                    dx: pointerDx,
+                    dy: pointerDy,
+                });
+            result = {
+                snapped: false,
+                edge,
+                x: clamped.x,
+                y: clamped.y,
+                anchorCenterX: clamped.x + w / 2,
+                anchorCenterY: clamped.y + h / 2,
+                verticalSide: false,
+            };
+        } else {
+            result = resolveDragRelease(
+                this._monitor, this.x, this.y, w, h, this._edgeDist, radius, {
+                    dx: pointerDx,
+                    dy: pointerDy,
+                    orientation,
+                    collapsed: true,
+                });
+        }
+
+        this._snapEdge = result.edge;
+        this._anchorCenterX = result.anchorCenterX;
+        this._anchorCenterY = result.anchorCenterY;
+        this._anchorsReady = true;
+        this._orientationSettled = false;
+        this._updateSideOrientation(false);
+
+        this._animatePosition(result.x, result.y, SPRINGS.snap, () => {
+            this._orientationSettled = true;
+            // Morph to vertical idle size if needed, then flush to edge.
+            const c = this._collapsedAlloc();
+            this._applyGeom(c.w, c.h);
+            this._updateSideOrientation(true);
+            if (!this._open)
+                this._mountWorkspaces(false);
+            this._savePositionToSettings();
+            this._suppressSettingsReload = false;
+            this._syncAutohide();
+        });
+    }
+
+    _animatePosition(toX, toY, spring, onDone) {
+        const fromX = this.x;
+        const fromY = this.y;
+        if (Math.abs(toX - fromX) < 1 && Math.abs(toY - fromY) < 1) {
+            this.set_position(toX, toY);
+            if (onDone) onDone();
+            return;
+        }
+        this._posAnim.run(spring,
+            s => {
+                this.set_position(
+                    Math.round(lerp(fromX, toX, s)),
+                    Math.round(lerp(fromY, toY, s)));
+            },
+            () => {
+                this.set_position(toX, toY);
+                if (onDone) onDone();
+            });
+    }
+
+    /** Disconnect drag handlers before unparenting from uiGroup. */
+    teardownFloating() {
+        this._posAnim?.stop();
+        this._clearGrabSafety();
+        this._endStageDragHandler();
+        this._dragging = false;
+        this._dragPending = false;
+        this._suppressSettingsReload = false;
+        if (this._snapSaveId) {
+            GLib.Source.remove(this._snapSaveId);
+            this._snapSaveId = 0;
+        }
+        this._dragAction = null;
+        this._dragIds = [];
+    }
+
     open() {
+        if (this._dragging || this._dragPending || this._didDrag)
+            return;
 
         this._clearPeekTimer();
         this._peeking = false;
@@ -1699,6 +2343,10 @@ class DynamicBarNotch extends St.Widget {
         this._hinting = false;
         if (this._open && this.width >= this._openW - 1) return;
         this._open = true;
+        this._orientationSettled = false;
+        this._setDragEnabled(false);
+        // Morph thickness×length → openW×openH; no rotation.
+        this._updateSideOrientation(false);
         this._mountWorkspaces(true);
         this._syncAutohide();
         this._clearCloseTimer();
@@ -1736,13 +2384,17 @@ class DynamicBarNotch extends St.Widget {
         // Recover if we already flipped _open but geometry stayed expanded
         // (pinned icons' natural min-width used to fight the close animation).
         if (!this._open) {
-            if (this.width > this._cw + 1 || this.height > this._ch + 1) {
+            if (this.width > this._collapsedAlloc().w + 1 ||
+                this.height > this._collapsedAlloc().h + 1) {
                 this._releasePinned?.();
-                this._animateGeom(this._cw, this._ch, SPRINGS.close);
+                const c = this._collapsedAlloc();
+                this._animateGeom(c.w, c.h, SPRINGS.close);
             }
             return;
         }
         this._open = false;
+        this._orientationSettled = false;
+        this._updateSideOrientation(false);
         this._stopGradient();
         this._refreshLyricsTimer();
 
@@ -1753,16 +2405,24 @@ class DynamicBarNotch extends St.Widget {
         this._resetToHomeView();
         this._mountWorkspaces(false);
 
-        this._animateGeom(this._cw, this._ch, SPRINGS.close, () => {
+        const c = this._collapsedAlloc();
+        this._animateGeom(c.w, c.h, SPRINGS.close, () => {
             this._closePlayerPicker(true);
             this._expandedItems.clear();
             this._expandedGroups.clear();
+            this._setDragEnabled(true);
+            this._orientationSettled = true;
+            this._applyGeom(c.w, c.h);
+            this._updateSideOrientation(true);
+            this._mountWorkspaces(false);
             this._syncAutohide();
         });
     }
 
     _onHover() {
         this._syncWorkspacesHoverStyle();
+        if (this._dragging || this._dragPending || this._didDrag)
+            return;
         if (this.hover) { this._clearHideTimer(); this._syncAutohide(); }
         else if (!this._interactionPinned()) this._scheduleHide();
         if (!this._settings.get_boolean('open-on-hover')) return;
@@ -1783,6 +2443,8 @@ class DynamicBarNotch extends St.Widget {
     }
 
     _scheduleOpen() {
+        if (this._dragging || this._dragPending || this._didDrag)
+            return;
         if (this._openTimer) return;
         if (this._hoveringWorkspacesCollapsed()) return;
         const delay = this._settings.get_int('hover-open-delay-ms');
@@ -1796,6 +2458,8 @@ class DynamicBarNotch extends St.Widget {
             this._openTimer = 0;
             if (this._destroyed)
                 return GLib.SOURCE_REMOVE;
+            if (this._dragging || this._dragPending || this._didDrag)
+                return GLib.SOURCE_REMOVE;
             if (this.hover && !this._hoveringWorkspacesCollapsed())
                 this._openNow();
             return GLib.SOURCE_REMOVE;
@@ -1803,6 +2467,8 @@ class DynamicBarNotch extends St.Widget {
     }
 
     _openNow() {
+        if (this._dragging || this._dragPending || this._didDrag)
+            return;
         if (this._hoveringWorkspacesCollapsed())
             return;
         if (this._peeking) this._openToPeek();
@@ -1817,21 +2483,31 @@ class DynamicBarNotch extends St.Widget {
     }
 
     _showHint() {
+        if (this._dragging || this._dragPending || this._didDrag) return;
         if (!this._settings.get_boolean('hover-hint')) return;
         if (this._open || this._peeking) return;
         if (this._hoveringWorkspacesCollapsed()) return;
         this._hinting = true;
-        this._animateGeom(this._cw + HINT_GROW_W, this._ch + HINT_GROW_H, SPRINGS.hint);
+        const c = this._collapsedAlloc();
+        if (this._verticalOrientationEnabled()) {
+            // Grow thickness + length slightly while staying vertical.
+            this._animateGeom(c.w + HINT_GROW_H, c.h + HINT_GROW_W, SPRINGS.hint);
+        } else {
+            this._animateGeom(c.w + HINT_GROW_W, c.h + HINT_GROW_H, SPRINGS.hint);
+        }
     }
 
     _retractHint() {
         if (!this._hinting) return;
         this._hinting = false;
         if (this._open || this._peeking) return;
-        this._animateGeom(this._cw, this._ch, SPRINGS.hint);
+        const c = this._collapsedAlloc();
+        this._animateGeom(c.w, c.h, SPRINGS.hint);
     }
 
     _onClick() {
+        if (this._dragging || this._didDrag || this._dragPending)
+            return Clutter.EVENT_PROPAGATE;
         if (this._open) return Clutter.EVENT_PROPAGATE;
         // Let workspace pills handle click / scroll without opening the island.
         if (this._hoveringWorkspacesCollapsed())
@@ -2151,6 +2827,7 @@ class DynamicBarNotch extends St.Widget {
 
     _onDestroy() {
         this._destroyed = true;
+        this.teardownFloating();
         this._anim.stop();
         this._clearCloseTimer();
         this._clearOpenTimer();
@@ -2206,6 +2883,11 @@ class DynamicBarNotch extends St.Widget {
         this._releasePinned = null;
         this._bodyPinned = null;
         if (this._sizeIds) { for (const id of this._sizeIds) this._settings.disconnect(id); this._sizeIds = null; }
+        if (this._posSettingIds) {
+            for (const id of this._posSettingIds)
+                this._settings.disconnect(id);
+            this._posSettingIds = null;
+        }
         if (this._lyricsSettingId) { this._settings.disconnect(this._lyricsSettingId); this._lyricsSettingId = 0; }
         if (this._themeIds) { for (const id of this._themeIds) this._settings.disconnect(id); this._themeIds = null; }
         this._lyricsToken++;
