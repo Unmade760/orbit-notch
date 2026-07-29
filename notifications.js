@@ -1,12 +1,12 @@
 import GObject from 'gi://GObject';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-export const OrbitNotifications = GObject.registerClass({
+export const DynamicBarNotifications = GObject.registerClass({
     Signals: {
         'arrived': { param_types: [GObject.TYPE_JSOBJECT] },
         'changed': {},
     },
-}, class OrbitNotifications extends GObject.Object {
+}, class DynamicBarNotifications extends GObject.Object {
     _init(settings = null) {
         super._init();
         this._settings = settings;

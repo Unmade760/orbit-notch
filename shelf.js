@@ -2,12 +2,12 @@ import GObject from 'gi://GObject';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
-const CACHE_DIR = GLib.build_filenamev([GLib.get_user_cache_dir(), 'orbit', 'shelf']);
+const CACHE_DIR = GLib.build_filenamev([GLib.get_user_cache_dir(), 'dynamic-bar', 'shelf']);
 const INDEX = GLib.build_filenamev([CACHE_DIR, 'index.json']);
 
-export const OrbitShelf = GObject.registerClass({
+export const DynamicBarShelf = GObject.registerClass({
     Signals: { 'changed': {} },
-}, class OrbitShelf extends GObject.Object {
+}, class DynamicBarShelf extends GObject.Object {
     _init() {
         super._init();
         this._items = [];

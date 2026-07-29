@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.dynamic-bar"
+          path="/org/gnome/shell/extensions/dynamic-bar/">
+
+    <key name="theme" type="s">
+      <default>'notch'</default>
+      <summary>Collapsed theme</summary>
+      <description>Theme id used for the collapsed pill: a built-in ('notch', 'gnome', 'blur') or the id of a user theme JSON in ~/.config/dynamic-bar/themes/.</description>
+    </key>
+
+    <key name="theme-open" type="s">
+      <default>'same'</default>
+      <summary>Expanded theme</summary>
+      <description>Theme id used for the expanded notch and notification banner, or 'same' to follow the collapsed theme. The fill crossfades between the two during the open/close animation.</description>
+    </key>
+
+    <key name="closed-width" type="i">
+      <default>200</default>
+      <range min="120" max="500"/>
+      <summary>Closed pill width</summary>
+      <description>Width of the notch in its collapsed (idle) state, in pixels.</description>
+    </key>
+
+    <key name="closed-height" type="i">
+      <default>32</default>
+      <range min="20" max="48"/>
+      <summary>Closed pill height</summary>
+      <description>Height of the notch in its collapsed state, in pixels. Normally overridden to match the top bar height.</description>
+    </key>
+
+    <key name="open-width" type="i">
+      <default>700</default>
+      <range min="500" max="1200"/>
+      <summary>Expanded width</summary>
+      <description>Width of the notch when fully expanded, in pixels.</description>
+    </key>
+
+    <key name="open-height" type="i">
+      <default>232</default>
+      <range min="160" max="400"/>
+      <summary>Expanded height</summary>
+      <description>Height of the notch when fully expanded, in pixels.</description>
+    </key>
+
+    <key name="notif-ignore-apps" type="as">
+      <default>['wl-clipboard']</default>
+      <summary>Ignored notification apps</summary>
+      <description>Notifications whose app name matches an entry (case-insensitive) are never peeked or listed by the notch.</description>
+    </key>
+
+    <key name="notif-width" type="i">
+      <default>460</default>
+      <range min="300" max="700"/>
+      <summary>Notification banner width</summary>
+      <description>Width of the transient notification peek banner, in pixels.</description>
+    </key>
+
+    <key name="lyrics-width" type="i">
+      <default>450</default>
+      <range min="300" max="700"/>
+      <summary>Lyrics pill width</summary>
+      <description>Width of the collapsed pill while lyrics mode is showing synced lyrics, in pixels.</description>
+    </key>
+
+    <key name="edge-distance" type="i">
+      <default>0</default>
+      <range min="0" max="128"/>
+      <summary>Edge distance</summary>
+      <description>Gap between the snapped screen edge and the pill, in pixels. At 0 the pill sits flush against the edge (square corners on the attached side for the top edge); any other value detaches it into a fully-rounded floating pill.</description>
+    </key>
+
+    <key name="pill-x" type="i">
+      <default>-1</default>
+      <summary>Pill X position</summary>
+      <description>Last dragged X coordinate of the pill (top-left), in pixels of the stage. -1 means use the default centered position on the snapped edge.</description>
+    </key>
+
+    <key name="pill-y" type="i">
+      <default>-1</default>
+      <summary>Pill Y position</summary>
+      <description>Last dragged Y coordinate of the pill (top-left), in pixels of the stage. -1 means use the default centered position on the snapped edge.</description>
+    </key>
+
+    <key name="snap-edge" type="s">
+      <choices>
+        <choice value="top"/>
+        <choice value="bottom"/>
+        <choice value="left"/>
+        <choice value="right"/>
+      </choices>
+      <default>'top'</default>
+      <summary>Snapped screen edge</summary>
+      <description>Which monitor edge the free-floating pill is snapped against. Expansion grows inward from this edge.</description>
+    </key>
+
+    <key name="snap-to-edges" type="b">
+      <default>true</default>
+      <summary>Snap to edges</summary>
+      <description>When on, releasing a drag snaps the pill flush against the nearest monitor edge. When off, the pill stays free-floating where it was dropped.</description>
+    </key>
+
+    <key name="side-edge-orientation" type="s">
+      <choices>
+        <choice value="vertical"/>
+        <choice value="flat"/>
+      </choices>
+      <default>'flat'</default>
+      <summary>Left/right edge orientation</summary>
+      <description>When snapped to the left or right edge: 'flat' keeps the normal horizontal pill (default); 'vertical' uses a tall thickness×length capsule that morphs open from the edge (no rotation).</description>
+    </key>
+
+    <key name="snap-radius" type="i">
+      <default>120</default>
+      <range min="0" max="400"/>
+      <summary>Snap radius</summary>
+      <description>Maximum distance from a monitor edge (in pixels) at which releasing a drag will magnetically snap flush. Outside this radius the pill stays where dropped. 0 disables magnetic snap even when snap-to-edges is on.</description>
+    </key>
+
+    <key name="edge-corner-style" type="s">
+      <choices>
+        <choice value="attached"/>
+        <choice value="pill"/>
+      </choices>
+      <default>'pill'</default>
+      <summary>Edge corner style</summary>
+      <description>'pill' uses fully rounded capsule corners. 'attached' squares the corners on the snapped side (connected to the screen edge) and rounds the inward side.</description>
+    </key>
+
+    <key name="autohide" type="b">
+      <default>false</default>
+      <summary>Autohide</summary>
+      <description>Slide the notch off-screen while idle, leaving a thin sliver at the top edge. Hovering the sliver (or an incoming notification) reveals it again.</description>
+    </key>
+
+    <key name="blur-auto" type="b">
+      <default>true</default>
+      <summary>Automatic blur parameters</summary>
+      <description>When on, blur radius and tint opacity follow the theme JSON or the Blur my Shell panel pipeline (current behaviour). Turn off to use the manual blur-radius and blur-opacity values below.</description>
+    </key>
+
+    <key name="blur-radius" type="i">
+      <default>30</default>
+      <range min="0" max="100"/>
+      <summary>Blur radius</summary>
+      <description>Gaussian blur radius used by blur themes when blur-auto is off, in pixels.</description>
+    </key>
+
+    <key name="blur-opacity" type="i">
+      <default>45</default>
+      <range min="0" max="100"/>
+      <summary>Blur tint opacity</summary>
+      <description>Opacity of the theme tint painted over the blurred background when blur-auto is off, in percent. Lower values show more of the blur.</description>
+    </key>
+
+    <key name="radius-closed" type="i">
+      <default>12</default>
+      <range min="0" max="24"/>
+      <summary>Closed corner radius</summary>
+      <description>Bottom corner radius of the collapsed notch while attached to the edge (edge-distance 0), in pixels. The top corners stay square in attached mode.</description>
+    </key>
+
+    <key name="radius-pill" type="i">
+      <default>200</default>
+      <range min="4" max="200"/>
+      <summary>Floating pill corner radius</summary>
+      <description>Corner radius of the collapsed pill while detached from the edge, in pixels. Values at or above half the pill height produce a full capsule.</description>
+    </key>
+
+    <key name="radius-open" type="i">
+      <default>24</default>
+      <range min="8" max="48"/>
+      <summary>Expanded corner radius</summary>
+      <description>Bottom corner radius of the expanded notch, in pixels. Attached mode draws the top corners slightly tighter; detached mode uses the same value all round.</description>
+    </key>
+
+    <key name="open-on-hover" type="b">
+      <default>true</default>
+      <summary>Expand on hover</summary>
+      <description>Expand the notch automatically when the pointer hovers it.</description>
+    </key>
+
+    <key name="hover-open-delay-ms" type="i">
+      <default>250</default>
+      <range min="0" max="2000"/>
+      <summary>Hover open delay</summary>
+      <description>How long the pointer must dwell on the notch before it expands, in milliseconds. Prevents accidental activation when the cursor merely passes through; 0 expands immediately. Clicking always opens instantly.</description>
+    </key>
+
+    <key name="hover-close-delay-ms" type="i">
+      <default>2000</default>
+      <range min="0" max="5000"/>
+      <summary>Hover close delay</summary>
+      <description>How long after the pointer leaves before the notch collapses, in milliseconds. Gives time to reach tray menus or move back onto the bar; 0 collapses immediately.</description>
+    </key>
+
+    <key name="hover-hint" type="b">
+      <default>true</default>
+      <summary>Pressure hint</summary>
+      <description>Subtly swell the closed pill while the hover-open delay counts down, acknowledging the hover before the notch commits to expanding.</description>
+    </key>
+
+    <key name="accent-from-art" type="b">
+      <default>true</default>
+      <summary>Tint from album art</summary>
+      <description>Derive an accent colour from the current album art and tint the progress bar with it.</description>
+    </key>
+
+    <key name="show-visualizer" type="b">
+      <default>true</default>
+      <summary>Closed-state activity</summary>
+      <description>Show album art and a live Cava equaliser on the closed pill while media is playing.</description>
+    </key>
+
+    <key name="visualizer-bars" type="i">
+      <default>8</default>
+      <range min="1" max="32"/>
+      <summary>Visualizer bar count</summary>
+      <description>Number of bars in the Cava-driven equaliser.</description>
+    </key>
+
+    <key name="visualizer-bar-width" type="i">
+      <default>1</default>
+      <range min="1" max="8"/>
+      <summary>Visualizer bar width</summary>
+      <description>Width of each equaliser bar, in pixels.</description>
+    </key>
+
+    <key name="enable-gradient" type="b">
+      <default>true</default>
+      <summary>Animated album-art gradient</summary>
+      <description>Fill the open popup with a slowly-moving gradient derived from the album art.</description>
+    </key>
+
+    <key name="enable-notifications" type="b">
+      <default>true</default>
+      <summary>Notification peeks</summary>
+      <description>Briefly expand the notch to show incoming notifications.</description>
+    </key>
+
+    <key name="notif-peek-seconds" type="i">
+      <default>2</default>
+      <range min="1" max="15"/>
+      <summary>Notification peek duration</summary>
+      <description>How long the notification peek stays open, in seconds.</description>
+    </key>
+
+    <key name="enable-shelf" type="b">
+      <default>true</default>
+      <summary>Files shelf</summary>
+      <description>Show a temporary files shelf; expand the notch when files are dragged onto it.</description>
+    </key>
+
+    <key name="enable-clipboard" type="b">
+      <default>true</default>
+      <summary>Clipboard history</summary>
+      <description>Show a clipboard history tab that captures copied text, files, and screenshots.</description>
+    </key>
+
+    <key name="enable-quick-settings" type="b">
+      <default>true</default>
+      <summary>Quick Settings</summary>
+      <description>Show a Quick Settings tab in the expanded island with the native GNOME toggles (volume, brightness, network, Bluetooth, power).</description>
+    </key>
+
+    <key name="enable-lyrics" type="b">
+      <default>true</default>
+      <summary>Synced lyrics</summary>
+      <description>Fetch synced lyrics for the playing song and show a lyrics button.</description>
+    </key>
+
+    <key name="pinned-apps-scrollbar" type="b">
+      <default>false</default>
+      <summary>Apps scrollbar</summary>
+      <description>When on, the Apps strip shows every favorite and running app with a horizontal scrollbar. When off, at most 8 icons are shown (running apps are always kept; unlaunched favorites may be trimmed) and icons scale to fit.</description>
+    </key>
+
+    <key name="lyrics-mode" type="b">
+      <default>false</default>
+      <summary>Lyrics mode</summary>
+      <description>Persisted state of lyrics mode: when on, the collapsed notch widens to show album art, scrolling lyrics and a visualizer.</description>
+    </key>
+
+  </schema>
+</schemalist>

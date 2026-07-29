@@ -6,8 +6,8 @@ import PangoCairo from 'gi://PangoCairo';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
-export const OrbitLyricsWidget = GObject.registerClass(
-    class OrbitLyricsWidget extends St.DrawingArea {
+export const DynamicBarLyricsWidget = GObject.registerClass(
+    class DynamicBarLyricsWidget extends St.DrawingArea {
 
         _init(seekCallback = null) {
             super._init({

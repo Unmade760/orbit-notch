@@ -1,79 +1,56 @@
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
-import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import { OrbitMediaController } from './mediaController.js';
-import { OrbitNotch } from './notch.js';
-import { SharedVisualizerEngine } from './visualizer.js';
+import { Dock } from './modules/dock.js';
+import { Notifications } from './modules/notifications.js';
+import { TopbarItems } from './modules/topbarItems.js';
 
-export default class OrbitExtension extends Extension {
+export default class DynamicBarExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
 
-        this._media = new OrbitMediaController(this._settings);
-        this._media.start();
+        // Dock before Notifications so workspace pills can mount into the notch.
+        this._dock = new Dock();
 
-        this._notch = new OrbitNotch(this._settings, this._media, () => this.openPreferences());
-        Main.layoutManager.addTopChrome(this._notch, {
-            trackFullscreen: true,
-            affectsStruts: false,
-        });
+        // TopbarItems before Notifications so the tray host exists for the notch
+        // header. disable() restores tray before notch teardown (same order).
+        this._topbarItems = new TopbarItems();
 
-        this._dateMenu = Main.panel.statusArea.dateMenu;
-        if (this._dateMenu) this._dateMenu.container.hide();
+        this._notifications = new Notifications(
+            this._settings,
+            () => this.openPreferences(),
+            typeof this._topbarItems.getTrayActor === 'function'
+                ? this._topbarItems.getTrayActor()
+                : null,
+            this._dock.getWorkspacesActor(),
+        );
 
-        this._applyBannerBlock();
-        this._notifToggleId = this._settings.connect('changed::enable-notifications',
-            () => this._applyBannerBlock());
-
-        this._place();
-        this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._place());
-
-        this._panelAllocId = Main.panel.connect('notify::height', () => this._place());
-    }
-
-    _applyBannerBlock() {
-        if (Main.messageTray)
-            Main.messageTray.bannerBlocked = this._settings.get_boolean('enable-notifications');
-    }
-
-    _place() {
-        if (!this._notch) return;
-        const monitor = Main.layoutManager.primaryMonitor;
-        if (!monitor) return;
-        this._notch.setMonitor(monitor);
-        const panelH = Main.panel.height || Main.layoutManager.panelBox.height;
-        if (panelH > 0) this._notch.setPanelHeight(panelH);
+        // Tray / clock PopupMenus open outside the island — pin it open.
+        if (typeof this._topbarItems.setMenuHoldCallback === 'function') {
+            this._topbarItems.setMenuHoldCallback(open => {
+                this._notifications?.setMenuHold?.(open);
+            });
+        }
     }
 
     disable() {
-        if (this._monitorsId) {
-            Main.layoutManager.disconnect(this._monitorsId);
-            this._monitorsId = 0;
-        }
-        if (this._panelAllocId) {
-            Main.panel.disconnect(this._panelAllocId);
-            this._panelAllocId = 0;
-        }
-        if (this._dateMenu) {
-            this._dateMenu.container.show();
-            this._dateMenu = null;
-        }
-        if (this._notifToggleId) {
-            this._settings.disconnect(this._notifToggleId);
-            this._notifToggleId = 0;
-        }
+        // Unparent shared tray / workspaces from the notch BEFORE their owners
+        // destroy them — otherwise notch teardown touches disposed St actors.
+        this._notifications?.releaseSharedActors?.();
 
-        if (Main.messageTray) Main.messageTray.bannerBlocked = false;
-        if (this._notch) {
-            Main.layoutManager.removeChrome(this._notch);
-            this._notch.destroy();
-            this._notch = null;
+        // Restore hijacked tray/clock containers before destroying the notch.
+        if (this._topbarItems) {
+            this._topbarItems.destroy();
+            this._topbarItems = null;
         }
-        if (this._media) {
-            this._media.stop();
-            this._media = null;
+        // Notch already released the workspaces actor; then Dock destroys it.
+        if (this._notifications) {
+            this._notifications.destroy();
+            this._notifications = null;
         }
-        SharedVisualizerEngine.destroy();
+        if (this._dock) {
+            this._dock.destroy();
+            this._dock = null;
+        }
         this._settings = null;
     }
 }
